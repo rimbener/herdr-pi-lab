@@ -938,7 +938,7 @@ export async function startCheck(o, progress = () => {}) {
   const log = fs.openSync(path.join(d.logs, 'lab-agent.log'), 'a');
   const { spawn } = await import('node:child_process');
   // The lab agent starts in an empty folder with no file, shell or web tools: zero knowledge of what it tests.
-  const child = spawn(piBin[0], [...piBin.slice(1), '-p', '--no-extensions', '-e', path.join(HERE, 'checker', 'index.ts'), '--tools', 'lab_open,lab_type,lab_keys,lab_read,lab_shot,lab_close,lab_step,lab_finish',
+  const child = spawn(piBin[0], [...piBin.slice(1), '-p', '--no-extensions', ...providerArgs(), '-e', path.join(HERE, 'checker', 'index.ts'), '--tools', 'lab_open,lab_type,lab_keys,lab_read,lab_shot,lab_close,lab_step,lab_finish',
     '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-mcp', '--no-session', '--model', o.model,
     '--append-system-prompt', path.join(HERE, 'checker', 'prompt.md'), '--lab-run', id, checkPrompt(id)], { cwd: path.join(d.root, 'lab-agent'), env: env(id), stdio: ['ignore', log, log] });
   const outcome = new Promise(resolve => {
