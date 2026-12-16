@@ -220,7 +220,10 @@ export function profile(agentDir) {
   for (const f of ['auth.json', 'models.json', 'claude-bridge.json']) { const a = path.join(daily, f); if (fs.existsSync(a)) fs.symlinkSync(a, path.join(agentDir, f)); }
   const s = readJson(path.join(daily, 'settings.json'), {});
   const keep = ['lastChangelogVersion', 'warnings', 'enabledModels', 'modelThinkingLevels', 'theme', 'quietStartup', 'defaultThinkingLevel'];
-  writeJson(path.join(agentDir, 'settings.json'), { ...Object.fromEntries(keep.filter(k => k in s).map(k => [k, s[k]])), enableInstallTelemetry: false, quietStartup: true });
+  // Panes the harness itself opens (/split, /agent) start Pi from this profile, so a model provider such as claude-bridge
+  // must be in its packages too, with the provider settings it reads (login profile, plan).
+  const providers = providerExtensions();
+  writeJson(path.join(agentDir, 'settings.json'), { ...Object.fromEntries(keep.filter(k => k in s).map(k => [k, s[k]])), ...(s.provider ? { provider: s.provider } : {}), ...(providers.length ? { packages: providers } : {}), enableInstallTelemetry: false, quietStartup: true });
 }
 
 /** Where Pi keeps personal packages: PI_CODING_AGENT_DIR when set, else ~/.pi/agent. */
