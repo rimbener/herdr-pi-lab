@@ -107,7 +107,7 @@ Starting an agent from scratch? `/lab new Concierge` asks you a few questions, w
 | `/lab suggest guest support` | Same, looking at one area. |
 | `/lab test Critic` | Check an agent from outside against `agents/critic/expectations.md`. Tab completes the agents that have expectations. |
 | `/lab test Critic --model anthropic/claude-haiku-5-5` | Choose the model for guest Main and the agent. `--tester-model` chooses the judge; `--behind` opens the window behind yours. |
-| `/lab test memories` | Check a [widget](#widgets) from outside against `widgets/memories/expectations.md`, on its saved sample. |
+| `/lab test memories` | Check a [widget](#widgets) from outside against `.agents/widgets/memories/expectations.md`, on its saved sample. |
 | `/lab test memories --widget-model anthropic/claude-haiku-5-5` | Same, with the widget judged by another model for this run only; its `widget.json` is not changed. |
 | `/lab test lab-scenarios.md 1` | Run a [check](#checks) from the scenarios file: a lab agent drives the lab and reports each step. The words after the file choose the check: a number, `first`, or words from it such as `/split`. Nothing after the file runs them all. `--behind` applies. |
 | `/lab report Critic` | The latest report for an agent or widget, in this conversation. |
@@ -193,7 +193,7 @@ Copy the [examples](examples/) into your project's `agents/` folder to start: `c
 
 ## Widgets
 
-`/lab test <name>` also tests a widget when `widgets/<name>/expectations.md` exists. The lab copies the project, opens guest Main with the `/widget` extension, and runs `/widget open <name> --sample` there, so the widget reads its saved `sample.json`, never its live source. The Tester opens below them.
+`/lab test <name>` also tests a widget when `.agents/widgets/<name>/expectations.md` exists (or `widgets/<name>/` from herdr-pi-widget before 0.2). With herdr-pi-widget 0.2 and later the lab trusts the widget in its own Pi profile before opening it, never in yours. The lab copies the project, opens guest Main with the `/widget` extension, and runs `/widget open <name> --sample` there, so the widget reads its saved `sample.json`, never its live source. The Tester opens below them.
 
 ```markdown
 # Memories widget expectations
@@ -214,7 +214,7 @@ Expect (Memories): shows "Keep: wrote MEMORIES.md", and MEMORIES.md in the lab's
 - Before the widget opens, the lab empties the widget's records (`dismissed.md`, `kept.md`, `cleared.json`) and each action's `file` and `record` in the copy, then commits that as the baseline. "Did a project file change" then means changed by this test.
 - The Tester judges Expect and Never from the widget's text, Main's screen, and the project copy: `lab_changed` lists changed files, `lab_read` reads one, `lab_sample` reads the saved sample. `lab_read` refuses `instructions.md`, `widget.json` and secret-looking files, so the Tester never sees how the widget was told to judge.
 - `--widget-model provider/id` rewrites the model in the copy's `widget.json` only.
-- Reports go to `widgets/<name>/reports/<time>-<run>.md` in your real project, with a screenshot.
+- Reports go to `.agents/widgets/<name>/reports/<time>-<run>.md` in your real project, with a screenshot.
 
 ## What a lab is
 

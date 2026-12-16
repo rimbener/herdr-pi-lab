@@ -26,14 +26,16 @@ export function projectRoles(cwd: string): string[] {
 }
 /** Widgets in this project that already have expectations. */
 export function projectWidgets(cwd: string): string[] {
-	const root = path.join(cwd, 'widgets');
-	if (!fs.existsSync(root)) return [];
+	// .agents/widgets (herdr-pi-widget 0.2 and later) first, then the older widgets/
 	const out: string[] = [];
-	for (const n of fs.readdirSync(root)) {
-		const dir = path.join(root, n);
-		if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
+	for (const root of [path.join(cwd, '.agents', 'widgets'), path.join(cwd, 'widgets')]) {
+		if (!fs.existsSync(root)) continue;
+		for (const n of fs.readdirSync(root)) {
+			const dir = path.join(root, n);
+			if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
+		}
 	}
-	return out;
+	return [...new Set(out)];
 }
 /** Agents and widgets that can be tested. */
 export function projectTestables(cwd: string): string[] {

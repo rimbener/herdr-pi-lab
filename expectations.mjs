@@ -103,10 +103,19 @@ export function locate(project, role) {
   return { file: path.join(project, 'agents', s, 'expectations.md'), dir: path.join(project, 'agents', s), missing: true };
 }
 
-/** Find the expectations file for a widget: widgets/<slug>/expectations.md. */
-export function locateWidget(project, name) {
+/**
+ * A widget's folder: .agents/widgets/<slug> (herdr-pi-widget 0.2 and later), else the older widgets/<slug>.
+ * When neither has a widget.json, the new place.
+ */
+export function widgetDir(project, name) {
   const s = slug(name);
-  const dir = path.join(project, 'widgets', s);
+  const now = path.join(project, '.agents', 'widgets', s), old = path.join(project, 'widgets', s);
+  return fs.existsSync(path.join(now, 'widget.json')) || !fs.existsSync(path.join(old, 'widget.json')) ? now : old;
+}
+
+/** Find the expectations file for a widget: <widget folder>/expectations.md. */
+export function locateWidget(project, name) {
+  const dir = widgetDir(project, name);
   const file = path.join(dir, 'expectations.md');
   if (fs.existsSync(file)) return { file, dir, missing: !fs.existsSync(path.join(dir, 'widget.json')) };
   return { file, dir, missing: true };
@@ -114,8 +123,8 @@ export function locateWidget(project, name) {
 
 /** Whether this project has a widget with expectations. */
 export function isWidget(project, name) {
-  const s = slug(name);
-  return fs.existsSync(path.join(project, 'widgets', s, 'widget.json')) && fs.existsSync(path.join(project, 'widgets', s, 'expectations.md'));
+  const dir = widgetDir(project, name);
+  return fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'));
 }
 
 /** A custom agent's job is the "## Job" section of agent.md beside the expectations. */

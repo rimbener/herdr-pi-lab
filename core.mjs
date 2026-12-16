@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { parse, locate, locateWidget, job as roleJob, access as roleAccess, slug, panes as extraPanes } from './expectations.mjs';
+import { parse, locate, locateWidget, widgetDir, job as roleJob, access as roleAccess, slug, panes as extraPanes } from './expectations.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version; } catch { return 'unknown'; } })();
@@ -536,14 +536,14 @@ export async function start(o, progress = () => {}) {
 /** Read the widget's own spec from the lab copy. */
 export function widgetSpec(id, name) {
   const copy = dirs(id).project;
-  const p = path.join(copy, 'widgets', slug(name), 'widget.json');
+  const p = path.join(widgetDir(copy, name), 'widget.json');
   return readJson(p, null);
 }
 
 /** Apply a one-run model override to the copied widget.json. */
 function overrideWidgetModel(copy, name, model) {
   if (!model) return;
-  const p = path.join(copy, 'widgets', slug(name), 'widget.json');
+  const p = path.join(widgetDir(copy, name), 'widget.json');
   const spec = readJson(p, {});
   spec.model = model;
   writeJson(p, spec);
@@ -551,7 +551,7 @@ function overrideWidgetModel(copy, name, model) {
 
 /** The widget pane id from the copied project, once /widget open has written it. */
 async function widgetPaneId(copy, name, seconds = 30) {
-  const p = path.join(copy, 'widgets', slug(name), '.pane.json');
+  const p = path.join(widgetDir(copy, name), '.pane.json');
   const end = Date.now() + seconds * 1000;
   for (;;) {
     try { const j = readJson(p, null); if (j?.pane) return j.pane; } catch {}
@@ -593,10 +593,10 @@ export async function widgetRead(id) {
   try { widgetCommand(id, 'dump'); } catch {}
   await sleep(300);
   const copy = dirs(id).project;
-  const dumpFile = path.join(copy, 'widgets', slug(run.role), '.dump.txt');
+  const dumpFile = path.join(widgetDir(copy, run.role), '.dump.txt');
   try { return fs.readFileSync(dumpFile, 'utf8'); } catch {}
   // Fallback to state.json if the dump is not ready.
-  const stateFile = path.join(copy, 'widgets', slug(run.role), 'state.json');
+  const stateFile = path.join(widgetDir(copy, run.role), 'state.json');
   let state;
   try { state = readJson(stateFile, null); } catch { state = null; }
   if (!state) return '(widget has no state yet)';
@@ -611,7 +611,7 @@ export async function widgetRead(id) {
 /** Read the saved sample of a widget in the lab copy. */
 export function widgetSample(id, name) {
   const copy = dirs(id).project;
-  const p = path.join(copy, 'widgets', slug(name), 'sample.json');
+  const p = path.join(widgetDir(copy, name), 'sample.json');
   try { return fs.readFileSync(p, 'utf8'); } catch { return ''; }
 }
 
@@ -677,9 +677,9 @@ export async function startWidget(o, progress = () => {}) {
     await openLab(id, project, { background: o.background, agentFolder: undefined, withheld: [path.relative(project, loc.file)] }, progress);
     overrideWidgetModel(d.project, name, o.widgetModel);
     // Start each widget test from a clean widget state so Dismiss/Keep actions behave deterministically.
-    const widgetDir = path.join(d.project, 'widgets', slug(name));
+    const dir = widgetDir(d.project, name);
     for (const f of ['dismissed.md', 'kept.md', 'cleared.json']) {
-      try { fs.writeFileSync(path.join(widgetDir, f), ''); } catch {}
+      try { fs.writeFileSync(path.join(dir, f), ''); } catch {}
     }
     const widgetJson = widgetSpec(id, name);
     for (const a of widgetJson?.actions || []) {
@@ -695,6 +695,15 @@ export async function startWidget(o, progress = () => {}) {
     const who = ['-c', 'user.name=Herdr Lab', '-c', 'user.email=lab@herdr.invalid', '-c', 'commit.gpgsign=false'];
     spawnSync('git', [...who, 'commit', '-q', '--no-verify', '-m', 'Widget test baseline'], { cwd: d.project });
     fs.cpSync(ext, path.join(d.root, 'widget-extension'), { recursive: true, filter: s => !/node_modules|\.git$/.test(s) });
+    // herdr-pi-widget 0.2 and later runs a widget's source command and scripts only once the widget is trusted,
+    // per Pi profile. The lab chose to run this widget, so it trusts it in the lab's own profile (env(id) sets
+    // PI_CODING_AGENT_DIR), never in yours. Done after the model override, which changes widget.json.
+    if (fs.existsSync(path.join(d.root, 'widget-extension', 'trust.mjs'))) {
+      progress(`Trusting widget ${name} in the lab profile`);
+      const t = spawnSync('node', [path.join(d.root, 'widget-extension', 'widget.mjs'), 'trust', path.basename(widgetDir(d.project, name))],
+        { cwd: d.project, env: env(id), input: 'yes\n', encoding: 'utf8', timeout: 30000 });
+      if (t.status !== 0 || !/Trusted/.test(t.stdout || '')) throw Error(`Could not trust widget ${name} in the lab: ${((t.stderr || t.stdout || '').trim().slice(-300)) || `exit ${t.status}`}`);
+    }
     // Link the widget mod into the lab Herdr app so /widget open can load it.
     const labMod = path.join(d.app, 'mods', 'widget');
     try { fs.mkdirSync(path.dirname(labMod), { recursive: true }); fs.rmSync(labMod, { recursive: true, force: true }); fs.symlinkSync(path.join(d.root, 'widget-extension', 'mod'), labMod); } catch (e) { throw Error(`Could not link widget mod into lab Herdr app: ${e.message}`); }
