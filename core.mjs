@@ -227,12 +227,14 @@ export function profile(agentDir) {
 const piAgentDir = () => process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent');
 
 /** Find the /agent extension the guest should load: explicit, the project's own copy, then installed packages. */
+/** Folders named `name` under every GitHub owner in a git package directory (your fork, upstream, anyone's). */
+const ownerDirs = (base, name) => { try { return fs.readdirSync(base).map(o => path.join(base, o, name)); } catch { return []; } };
 export function roleExtension(project, explicit) {
   const ok = d => d && fs.existsSync(path.join(d, 'index.ts')) && /herdr-pi-role|temporary-role/.test(readJson(path.join(d, 'package.json'), {}).name || path.basename(d));
   const candidates = [explicit, process.env.HERDR_PI_LAB_ROLE_EXTENSION,
     path.join(project, '.pi/extensions/temporary-role'), path.join(project, '.pi/extensions/herdr-pi-role'),
-    path.join(project, '.pi/git/github.com/johnlindquist/herdr-pi-role'),
-    path.join(piAgentDir(), 'git/github.com/johnlindquist/herdr-pi-role'),
+    ...ownerDirs(path.join(project, '.pi/git/github.com'), 'herdr-pi-role'),
+    ...ownerDirs(path.join(piAgentDir(), 'git/github.com'), 'herdr-pi-role'),
     path.join(piAgentDir(), 'extensions/temporary-role')];
   for (const c of candidates) if (c && ok(path.resolve(c))) return path.resolve(c);
   throw Error('The /agent extension was not found in this project. Install it here first (pi install --local git:github.com/johnlindquist/herdr-pi-role), or pass --agent-extension PATH.');
@@ -243,9 +245,9 @@ export function widgetExtension(project, explicit) {
   const ok = d => d && fs.existsSync(path.join(d, 'index.ts')) && fs.existsSync(path.join(d, 'widget.mjs')) && fs.existsSync(path.join(d, 'lib.mjs'));
   const candidates = [explicit, process.env.HERDR_PI_LAB_WIDGET_EXTENSION,
     path.join(project, '.pi/extensions/widget'),
-    path.join(project, '.pi/git/github.com/johnlindquist/herdr-pi-widget'),
+    ...ownerDirs(path.join(project, '.pi/git/github.com'), 'herdr-pi-widget'),
     path.join(piAgentDir(), 'extensions/widget'),
-    path.join(piAgentDir(), 'git/github.com/johnlindquist/herdr-pi-widget')];
+    ...ownerDirs(path.join(piAgentDir(), 'git/github.com'), 'herdr-pi-widget')];
   for (const c of candidates) if (c && ok(path.resolve(c))) return path.resolve(c);
   throw Error('The /widget extension was not found in this project. Install it first (pi install git:github.com/johnlindquist/herdr-pi-widget), or pass --widget-extension PATH.');
 }
@@ -800,8 +802,9 @@ export function leftovers() {
 export function carriedExtensions(project) {
   const found = [];
   for (const [name, re] of [['herdr-pi-split', /herdr-pi-split/], ['herdr-pi-role', /herdr-pi-role|temporary-role/]]) {
-    const candidates = [path.join(project, '.pi/extensions', name), path.join(project, '.pi/git/github.com/johnlindquist', name),
-      path.join(piAgentDir(), 'git/github.com/johnlindquist', name), path.join(piAgentDir(), 'extensions', name), path.join(HERE, '..', name)];
+    const owners = base => { try { return fs.readdirSync(base).map(o => path.join(base, o, name)); } catch { return []; } };
+    const candidates = [path.join(project, '.pi/extensions', name), ...owners(path.join(project, '.pi/git/github.com')),
+      ...owners(path.join(piAgentDir(), 'git/github.com')), path.join(piAgentDir(), 'extensions', name), path.join(HERE, '..', name)];
     const hit = candidates.find(c => fs.existsSync(path.join(c, 'index.ts')) && re.test(readJson(path.join(c, 'package.json'), {}).name || path.basename(c)));
     if (hit) found.push(path.resolve(hit));
   }
@@ -833,7 +836,7 @@ export async function openPane(id, program = 'shell') {
   const r = readRun(id), d = dirs(id);
   if (!['shell', 'harness'].includes(program)) throw Error('A pane runs "shell" or "harness".');
   const argv = program === 'shell' ? [process.env.SHELL || '/bin/sh']
-    : [...piCommand(), '--no-extensions', ...(r.extensions || []).flatMap(e => ['-e', e]), '--no-skills', '--no-prompt-templates', '--no-themes', '--model', r.model];
+    : [...piCommand(), '--no-extensions', ...(r.providers || providerExtensions()).flatMap(e => ['-e', e]), ...(r.extensions || []).flatMap(e => ['-e', e]), '--no-skills', '--no-prompt-templates', '--no-themes', '--model', r.model];
   const name = 'P' + ((r.paneCount || 0) + 1);
   const before = new Set(labPanes(id).map(p => p.terminal));
   if (r.detached) hc(id, ['run', '--bg', '--json', '--no-parent', '--cwd', d.project, '--label', `lab.pane=${name}`, ...argv], { timeout: 20000 });
@@ -922,7 +925,7 @@ export async function startCheck(o, progress = () => {}) {
   const projectName = claim(id, project);
   const d = dirs(id);
   mkdir(d.logs); mkdir(d.config); mkdir(d.sock); mkdir(path.join(d.root, 'lab-agent'));
-  writeRun(id, { id, version: VERSION, kind: 'check', role: `check ${check.id}`, check, source: o.source || 'asked in plain words', project, projectName, model: o.model, extensions: carriedExtensions(project), created: new Date().toISOString(), phase: 'starting', terminals: {} });
+  writeRun(id, { id, version: VERSION, kind: 'check', role: `check ${check.id}`, check, source: o.source || 'asked in plain words', project, projectName, model: o.model, extensions: carriedExtensions(project), providers: providerExtensions(), created: new Date().toISOString(), phase: 'starting', terminals: {} });
   writeState(id, { id, kind: 'check', title: check.title, items: check.steps.map(s => ({ id: s.id, title: s.text, verdict: null })), result: null });
   try {
     await openLab(id, project, { background: o.background, detached: o.detached }, progress);
