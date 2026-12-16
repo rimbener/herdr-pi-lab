@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as core from './core.mjs';
-import { parse, locate } from './expectations.mjs';
+import { parse, locate, locateWidget, isWidget } from './expectations.mjs';
 import { adHocCheck, headline, locateScenarios, parseScenarios, pickChecks } from './scenarios.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -14,12 +14,14 @@ for (let i = 0; i < rest.length; i++) {
   else pos.push(a);
 }
 const print = v => process.stdout.write(JSON.stringify(v, null, 2) + '\n');
-const help = `herdr-pi-lab — grow and black-box test Pi agents in a private Herdr
+const help = `herdr-pi-lab — grow and black-box test Pi agents and widgets in a private Herdr
 
   lab.mjs doctor [--project DIR]
-  lab.mjs check ROLE [--project DIR]            parse the expectations, start nothing
+  lab.mjs check ROLE|WIDGET [--project DIR]      parse the expectations, start nothing
   lab.mjs test AGENT --model provider/id [--agent-model provider/id|main|fast] [--tester-model provider/id] [--thinking LEVEL]
                     [--project DIR] [--behind] [--wait [--keep]] [--agent-extension DIR]
+  lab.mjs test WIDGET --model provider/id [--widget-model provider/id] [--tester-model provider/id] [--thinking LEVEL]
+                    [--project DIR] [--behind] [--wait [--keep]] [--widget-extension DIR]
   lab.mjs test lab-scenarios.md [CHECK] --model provider/id [--project DIR] [--behind|--detached] [--keep]
                     run the checks in a scenarios file (CHECK: a number, "first", or words such as /split)
   lab.mjs test --say "Open a pane, run ls, close the pane." --model provider/id
@@ -38,7 +40,11 @@ try {
   switch (cmd) {
     case undefined: case 'help': case '--help': console.log(help); break;
     case 'doctor': { const d = core.doctor(project); print(d); process.exitCode = d.ok ? 0 : 2; break; }
-    case 'check': { const loc = locate(project, pos[0]); print({ file: loc.file, ...parse(fs.readFileSync(loc.file, 'utf8'), pos[0]) }); break; }
+    case 'check': {
+      const loc = isWidget(project, pos[0]) ? locateWidget(project, pos[0]) : locate(project, pos[0]);
+      print({ file: loc.file, ...parse(fs.readFileSync(loc.file, 'utf8'), pos[0]) });
+      break;
+    }
     case 'list': print(core.list()); break;
     case 'leftovers': print(core.leftovers()); break;
     case 'status': print({ run: core.readRun(pos[0]), state: core.readState(pos[0]), core: core.coreUp(pos[0]) ? 'running' : 'stopped' }); break;
@@ -59,9 +65,12 @@ try {
         process.exitCode = out.every(o => o.result === 'pass') ? 0 : out.some(o => o.result === 'unfinished') ? 2 : 1;
         break;
       }
-      const run = await core.start({ project, role: pos[0], model: flags.model, roleModel: flags['agent-model'] || flags['role-model'], thinking: flags.thinking, testerModel: flags['tester-model'], testerThinking: flags['tester-thinking'] || flags.thinking, background: flags.behind, keepOnError: flags['keep-on-error'], roleExtension: (flags['agent-extension'] || flags['role-extension']) },
-        step => process.stderr.write(`· ${step}\n`));
-      if (!flags.wait) { print({ started: true, run: run.id, terminals: run.terminals }); break; }
+      const startFn = isWidget(project, pos[0]) ? core.startWidget : core.start;
+      const startOpts = isWidget(project, pos[0])
+        ? { project, name: pos[0], model: flags.model, widgetModel: flags['widget-model'], thinking: flags.thinking, testerModel: flags['tester-model'], testerThinking: flags['tester-thinking'] || flags.thinking, background: flags.behind, keepOnError: flags['keep-on-error'], widgetExtension: (flags['widget-extension']) }
+        : { project, role: pos[0], model: flags.model, roleModel: flags['agent-model'] || flags['role-model'], thinking: flags.thinking, testerModel: flags['tester-model'], testerThinking: flags['tester-thinking'] || flags.thinking, background: flags.behind, keepOnError: flags['keep-on-error'], roleExtension: (flags['agent-extension'] || flags['role-extension']) };
+      const run = await startFn(startOpts, step => process.stderr.write(`· ${step}\n`));
+      if (!flags.wait) { print({ started: true, run: run.id, kind: run.kind, terminals: run.terminals }); break; }
       const end = Date.now() + Number(flags.timeout || 900) * 1000;
       let s;
       for (;;) {

@@ -5,7 +5,7 @@ import { Type } from 'typebox';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as core from './core.mjs';
-import { FORMAT, locate, slug } from './expectations.mjs';
+import { FORMAT, locate, locateWidget, isWidget, slug } from './expectations.mjs';
 import { checkMessage, headline, isScenariosFile, resolveChecks, SCENARIOS_FORMAT } from './scenarios.mjs';
 import { installLabGuidance, labCompletions, labHelp, LAB_USAGE, STARTERS, suggestPrompt } from './guidance.ts';
 
@@ -24,12 +24,27 @@ export function projectRoles(cwd: string): string[] {
 	}
 	return [...new Set(out)];
 }
+/** Widgets in this project that already have expectations. */
+export function projectWidgets(cwd: string): string[] {
+	const root = path.join(cwd, 'widgets');
+	if (!fs.existsSync(root)) return [];
+	const out: string[] = [];
+	for (const n of fs.readdirSync(root)) {
+		const dir = path.join(root, n);
+		if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
+	}
+	return out;
+}
+/** Agents and widgets that can be tested. */
+export function projectTestables(cwd: string): string[] {
+	return [...new Set([...projectRoles(cwd), ...projectWidgets(cwd)])];
+}
 function titleOf(dir: string, fallback: string) {
 	try { const h = fs.readFileSync(path.join(dir, 'expectations.md'), 'utf8').match(/^#\s+(\S+)/m); if (h && /^[a-z][\w-]*$/i.test(h[1])) return h[1]; } catch {}
 	return fallback[0].toUpperCase() + fallback.slice(1);
 }
 
-const VALUE_FLAGS: Record<string, string> = { '--model': 'model', '--agent-model': 'roleModel', '--tester-model': 'testerModel', '--agent-extension': 'roleExtension', '--thinking': 'thinking' };
+const VALUE_FLAGS: Record<string, string> = { '--model': 'model', '--agent-model': 'roleModel', '--widget-model': 'widgetModel', '--tester-model': 'testerModel', '--agent-extension': 'roleExtension', '--widget-extension': 'widgetExtension', '--thinking': 'thinking' };
 export function parseTest(args: string[]) {
 	const o: Record<string, any> = { role: '' };
 	for (let i = 0; i < args.length; i++) {
@@ -42,10 +57,10 @@ export function parseTest(args: string[]) {
 		else if (!o.role) o.role = a;
 		// After a scenarios file, the remaining words choose a check: 1, first, /split.
 		else if (isScenariosFile(o.role)) o.check = [o.check, a].filter(Boolean).join(' ');
-		else throw Error(`Unexpected "${a}". Usage: /lab test <Agent> [--model provider/id].`);
+		else throw Error(`Unexpected "${a}". Usage: /lab test <Agent|Widget> [--model provider/id].`);
 	}
-	if (!o.role) throw Error('Which agent? e.g. /lab test Critic');
-	if (o.detached && !isScenariosFile(o.role)) throw Error('--detached is for checks from a scenarios file; an agent test needs the Herdr Lab window.');
+	if (!o.role) throw Error('Which agent or widget? e.g. /lab test Critic or /lab test memories');
+	if (o.detached && !isScenariosFile(o.role)) throw Error('--detached is for checks from a scenarios file; an agent or widget test needs the Herdr Lab window.');
 	return o;
 }
 export function newRolePrompt(cwd: string, role: string, job?: string): string {
@@ -96,7 +111,7 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 		const steps = theme.fg('dim', 'this conversation → agent reports → project records → up to three agents, nothing built   (ctrl+o: full brief)');
 		return { invalidate() {}, render(width: number) { return [head, steps].map(l => truncateToWidth(' '.repeat(pad) + l, width)); } };
 	});
-	pi.on('session_start', (_e, ctx) => { ctxRef = ctx; installLabGuidance(ctx, () => projectRoles(ctx.cwd)); });
+	pi.on('session_start', (_e, ctx) => { ctxRef = ctx; installLabGuidance(ctx, () => projectRoles(ctx.cwd), () => projectWidgets(ctx.cwd)); });
 	pi.on('session_shutdown', () => { for (const t of watching.values()) clearInterval(t); watching.clear(); });
 
 	const say = (text: string) => pi.sendMessage({ customType: MSG, content: text, display: true });
@@ -135,6 +150,12 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 	async function test(ctx: ExtensionContext, o: Record<string, any>) {
 		const model = o.model || modelOf(ctx);
 		if (!model) throw Error('No model is selected. Choose one with /model, or pass --model provider/id.');
+		if (isWidget(ctx.cwd, o.role)) {
+			const options = { project: ctx.cwd, name: o.role, model, widgetModel: o.widgetModel, thinking: o.thinking || thinking(), testerModel: o.testerModel || model, testerThinking: o.testerModel ? undefined : (o.thinking || thinking()), background: !!o.background, widgetExtension: o.widgetExtension };
+			const run = await core.startWidget(options, step => { if (ctx.hasUI) ctx.ui.setWidget(MSG, [`Herdr Lab · ${o.role} · ${step}…`]); });
+			lastRun = run.id; watch(run.id);
+			return run;
+		}
 		const options = { project: ctx.cwd, role: o.role, model, roleModel: o.roleModel, thinking: o.thinking || thinking(), testerModel: o.testerModel || model, testerThinking: o.testerModel ? undefined : (o.thinking || thinking()), background: !!o.background, roleExtension: o.roleExtension };
 		const run = await core.start(options, step => { if (ctx.hasUI) ctx.ui.setWidget(MSG, [`Herdr Lab · ${o.role} · ${step}…`]); });
 		lastRun = run.id; watch(run.id);
@@ -168,8 +189,8 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 			}
 			if (sub === 'list') {
 				const runs = core.list();
-				const mine = projectRoles(ctx.cwd);
-				ctx.ui.notify([`Agents with expectations here: ${mine.join(', ') || 'none yet (try /lab new Critic)'}`, runs.length ? 'Labs on this computer:' : 'No labs on this computer.',
+				const agents = projectRoles(ctx.cwd), widgets = projectWidgets(ctx.cwd);
+				ctx.ui.notify([`Agents with expectations: ${agents.join(', ') || 'none'}`, `Widgets with expectations: ${widgets.join(', ') || 'none'}`, runs.length ? 'Labs on this computer:' : 'No labs on this computer.',
 					...runs.map(r => `${r.id}  ${r.role}  ${r.core === 'running' ? 'open' : 'stopped'}  ${r.result ? (r.result === 'pass' ? '✓ passed' : `✗ ${r.counts?.fail} failed`) : r.phase}`)].join('\n'), 'info');
 				return;
 			}
@@ -182,8 +203,9 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 				return;
 			}
 			if (sub === 'report') {
-				const role = args[0]; if (!role) throw Error('Which agent? e.g. /lab report Critic');
-				const dir = path.join(locate(ctx.cwd, role).dir, 'reports');
+				const role = args[0]; if (!role) throw Error('Which agent or widget? e.g. /lab report Critic');
+				const loc = isWidget(ctx.cwd, role) ? locateWidget(ctx.cwd, role) : locate(ctx.cwd, role);
+				const dir = path.join(loc.dir, 'reports');
 				const latest = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort().at(-1) : undefined;
 				if (!latest) { ctx.ui.notify(`No reports for ${role} yet. Run /lab test ${role}.`, 'warning'); return; }
 				say(fs.readFileSync(path.join(dir, latest), 'utf8').split('## What each pane showed')[0].replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '') + `\nFull report: \`${path.relative(ctx.cwd, path.join(dir, latest))}\``);
@@ -232,10 +254,12 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 	pi.registerTool({
 		name: 'lab',
 		label: 'Herdr Lab',
-		description: 'Run a check in the lab, or black-box test a Pi agent, in a private Herdr window. When asked to "use the lab" to run a check, call check: check {file?, check?, say?, behind?, detached?} runs checks from lab-scenarios.md (check: a number, "first", or words such as "/split"; none runs them all) or one described in plain words (say), waits for the lab agent, and returns every step as tried / expected / got with a quote from the screen; the lab is closed afterwards. Report the steps to the person as they came back; never restate a failed step as passed. Other actions: help; doctor; agents (expectations in this project); test {role, model?, testerModel?, behind?} starts a lab and returns its run ID at once; wait {run, seconds?} blocks until the Tester finishes (default 600 s) and returns every verdict with evidence; status {run}; list; report {role} (latest report text); stop {run}. The lab opens a visible Herdr Lab window. A start receipt is not a result: use wait. Write expectations in agents/<agent>/expectations.md (format in help).',
+		description: 'Run a check in the lab, or black-box test a Pi agent or widget, in a private Herdr window. When asked to "use the lab" to run a check, call check: check {file?, check?, say?, behind?, detached?} runs checks from lab-scenarios.md (check: a number, "first", or words such as "/split"; none runs them all) or one described in plain words (say), waits for the lab agent, and returns every step as tried / expected / got with a quote from the screen; the lab is closed afterwards. Report the steps to the person as they came back; never restate a failed step as passed. Other actions: help; doctor; agents (expectations in this project); test {role, model?, testerModel?, behind?} starts a lab and returns its run ID at once; wait {run, seconds?} blocks until the Tester finishes (default 600 s) and returns every verdict with evidence; status {run}; list; report {role} (latest report text); stop {run}. The lab opens a visible Herdr Lab window. A start receipt is not a result: use wait. Write expectations in agents/<agent>/expectations.md (format in help).',
 		parameters: Type.Object({
-			action: Type.Union(['help', 'doctor', 'agents', 'roles', 'check', 'test', 'wait', 'status', 'list', 'report', 'stop'].map(v => Type.Literal(v))),
+			action: Type.Union(['help', 'doctor', 'agents', 'roles', 'widgets', 'check', 'test', 'wait', 'status', 'list', 'report', 'stop'].map(v => Type.Literal(v))),
 			role: Type.Optional(Type.String()), run: Type.Optional(Type.String()), model: Type.Optional(Type.String()), testerModel: Type.Optional(Type.String()),
+			widgetModel: Type.Optional(Type.String({ description: 'Override the widget model for one run.' })),
+			widgetExtension: Type.Optional(Type.String({ description: 'Path to the /widget extension.' })),
 			file: Type.Optional(Type.String({ description: 'Scenarios file; default lab-scenarios.md in the project.' })), check: Type.Optional(Type.String({ description: 'Which check: a number, "first", or words from it.' })), say: Type.Optional(Type.String({ description: 'A check in plain words, instead of a file.' })), detached: Type.Optional(Type.Boolean()),
 			behind: Type.Optional(Type.Boolean()), seconds: Type.Optional(Type.Integer({ minimum: 5, maximum: 1800 })),
 		}),
@@ -254,11 +278,12 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 				}
 				case 'doctor': return out(core.doctor(ctx.cwd));
 				case 'agents': case 'roles': return out({ agents: projectRoles(ctx.cwd), starters: STARTERS });
+				case 'widgets': return out({ widgets: projectWidgets(ctx.cwd) });
 				case 'list': return out(core.list());
 				case 'test': {
-					if (!p.role) throw Error('test needs agent.');
-					const run = await test(ctx, { role: p.role, model: p.model, testerModel: p.testerModel, background: p.behind });
-					return out({ started: true, run: run.id, role: run.role, terminals: run.terminals, next: `wait {"run":"${run.id}"}` }, `Herdr Lab opened ${run.id}: ${Object.keys(run.terminals).join(' · ')}`);
+					if (!p.role) throw Error('test needs agent or widget.');
+					const run = await test(ctx, { role: p.role, model: p.model, testerModel: p.testerModel, widgetModel: p.widgetModel, widgetExtension: p.widgetExtension, background: p.behind });
+					return out({ started: true, run: run.id, role: run.role, kind: run.kind, terminals: run.terminals, next: `wait {"run":"${run.id}"}` }, `Herdr Lab opened ${run.id}: ${Object.keys(run.terminals).join(' · ')}`);
 				}
 				case 'status': { if (!p.run) throw Error('status needs run.'); return out({ run: core.readRun(p.run), state: core.readState(p.run), core: core.coreUp(p.run) ? 'running' : 'stopped' }); }
 				case 'wait': {
@@ -275,8 +300,9 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 					return out({ finished: false, waiting: true, state: core.readState(p.run), note: 'Still running; call wait again.' });
 				}
 				case 'report': {
-					if (!p.role) throw Error('report needs agent.');
-					const dir = path.join(locate(ctx.cwd, p.role).dir, 'reports');
+					if (!p.role) throw Error('report needs agent or widget.');
+					const loc = isWidget(ctx.cwd, p.role) ? locateWidget(ctx.cwd, p.role) : locate(ctx.cwd, p.role);
+					const dir = path.join(loc.dir, 'reports');
 					const latest = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort().at(-1) : undefined;
 					return out(latest ? fs.readFileSync(path.join(dir, latest), 'utf8') : `No reports for ${p.role}.`);
 				}

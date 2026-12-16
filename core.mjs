@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { parse, locate, job as roleJob, access as roleAccess, slug, panes as extraPanes } from './expectations.mjs';
+import { parse, locate, locateWidget, job as roleJob, access as roleAccess, slug, panes as extraPanes } from './expectations.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version; } catch { return 'unknown'; } })();
@@ -41,8 +41,38 @@ export function dirs(id) {
 export function env(id, extra = {}) {
   const d = dirs(id), e = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^(HC_|HERDR_(?!PI_LAB_)|PI_|XDG_(STATE|CONFIG|RUNTIME)_)/.test(k) && k !== 'TMUX') e[k] = v;
-  return { ...e, HC_SESSION: id, XDG_STATE_HOME: path.join(d.sock, 'st'), XDG_CONFIG_HOME: d.config, HERDR_APP_HOME: d.app, HERDR_APP_NO_SOUND: '1', HERDR_TELEMETRY: '0', PI_CODING_AGENT_DIR: d.agent, PI_SKIP_VERSION_CHECK: '1', HERDR_PI_LAB_RUN: id, ...extra };
+  // WIDGET_PI_EXTENSIONS: the widget's judge (pi -p --no-extensions) loads these, so a widget model such as claude-bridge/… works.
+  return { ...e, HC_SESSION: id, XDG_STATE_HOME: path.join(d.sock, 'st'), XDG_CONFIG_HOME: d.config, HERDR_APP_HOME: d.app, HERDR_APP_NO_SOUND: '1', HERDR_TELEMETRY: '0', PI_CODING_AGENT_DIR: d.agent, PI_SKIP_VERSION_CHECK: '1', HERDR_PI_LAB_RUN: id, WIDGET_PI_EXTENSIONS: providerExtensions().join(path.delimiter), ...extra };
 }
+
+// Lab panes start Pi with --no-extensions, so a model that comes from an extension (claude-bridge/…) would not exist there.
+// These are carried into guest Main, the Tester and a widget's judge: Pi packages from your settings whose code registers
+// a model provider, plus HERDR_PI_LAB_EXTENSIONS (paths separated by ':').
+let providerCache;
+export function providerExtensions() {
+  if (providerCache) return providerCache;
+  const found = [];
+  const settings = readJson(path.join(piAgentDir(), 'settings.json'), {});
+  for (const p of settings.packages || []) {
+    const src = String(typeof p === 'string' ? p : p?.source || '');
+    let dir = null;
+    if (/^[~./]/.test(src)) dir = path.resolve(src.replace(/^~(?=$|\/)/, os.homedir()));
+    else if (src.startsWith('git:')) dir = path.join(piAgentDir(), 'git', src.slice(4).replace(/@[^/]*$/, ''));
+    if (dir && fs.existsSync(dir) && registersProvider(dir)) found.push(dir);
+  }
+  for (const extra of (process.env.HERDR_PI_LAB_EXTENSIONS || '').split(path.delimiter).filter(Boolean)) if (fs.existsSync(extra)) found.push(path.resolve(extra));
+  return (providerCache = [...new Set(found)]);
+}
+function registersProvider(dir, depth = 0) {
+  let entries = []; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+  for (const e of entries) {
+    if (/^(node_modules|\.git|tests?|dist|docs|examples)$/.test(e.name)) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() ? depth < 2 && registersProvider(p, depth + 1) : /\.(ts|mjs|js)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('registerProvider(')) return true;
+  }
+  return false;
+}
+const providerArgs = () => providerExtensions().flatMap(x => ['-e', x]);
 const socket = id => path.join(dirs(id).sock, 'st', 'herdr-core', id, id + '.sock');
 export const coreUp = id => fs.existsSync(socket(id));
 
@@ -185,7 +215,9 @@ export function profile(agentDir) {
   mkdir(agentDir);
   const daily = process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent');
   // Links, not copies: your model logins stay in one place and are never duplicated.
-  for (const f of ['auth.json', 'models.json']) { const a = path.join(daily, f); if (fs.existsSync(a)) fs.symlinkSync(a, path.join(agentDir, f)); }
+  // claude-bridge.json: the bridge's config, which picks the Claude Code profile (login) it runs as. Without it the
+  // bridge in a lab falls back to ~/.claude, often a different, expired login.
+  for (const f of ['auth.json', 'models.json', 'claude-bridge.json']) { const a = path.join(daily, f); if (fs.existsSync(a)) fs.symlinkSync(a, path.join(agentDir, f)); }
   const s = readJson(path.join(daily, 'settings.json'), {});
   const keep = ['lastChangelogVersion', 'warnings', 'enabledModels', 'modelThinkingLevels', 'theme', 'quietStartup', 'defaultThinkingLevel'];
   writeJson(path.join(agentDir, 'settings.json'), { ...Object.fromEntries(keep.filter(k => k in s).map(k => [k, s[k]])), enableInstallTelemetry: false, quietStartup: true });
@@ -204,6 +236,18 @@ export function roleExtension(project, explicit) {
     path.join(piAgentDir(), 'extensions/temporary-role')];
   for (const c of candidates) if (c && ok(path.resolve(c))) return path.resolve(c);
   throw Error('The /agent extension was not found in this project. Install it here first (pi install --local git:github.com/johnlindquist/herdr-pi-role), or pass --agent-extension PATH.');
+}
+
+/** Find the /widget extension the guest should load: explicit, the project's own copy, then installed packages. */
+export function widgetExtension(project, explicit) {
+  const ok = d => d && fs.existsSync(path.join(d, 'index.ts')) && fs.existsSync(path.join(d, 'widget.mjs')) && fs.existsSync(path.join(d, 'lib.mjs'));
+  const candidates = [explicit, process.env.HERDR_PI_LAB_WIDGET_EXTENSION,
+    path.join(project, '.pi/extensions/widget'),
+    path.join(project, '.pi/git/github.com/johnlindquist/herdr-pi-widget'),
+    path.join(piAgentDir(), 'extensions/widget'),
+    path.join(piAgentDir(), 'git/github.com/johnlindquist/herdr-pi-widget')];
+  for (const c of candidates) if (c && ok(path.resolve(c))) return path.resolve(c);
+  throw Error('The /widget extension was not found in this project. Install it first (pi install git:github.com/johnlindquist/herdr-pi-widget), or pass --widget-extension PATH.');
 }
 
 // ---------- run registry ----------
@@ -343,6 +387,7 @@ export function doctor(project = process.cwd()) {
   add('workspace', 'lab app copy', () => { const r = path.join(HOME, 'app'); return fs.existsSync(r) ? fs.readdirSync(r).join(', ') || 'none yet' : 'made on first start'; });
   add('harness', 'pi', () => { const p = which('pi'); if (!p) throw Error('pi is not on PATH. Install Pi, then make sure `pi --version` works in this shell.'); return run(p, ['--version']).trim(); });
   add('harness', '/agent extension', () => { try { return roleExtension(project); } catch { throw Error('not installed in this project yet. /lab new and /lab test <Agent> need it: pi install --local git:github.com/johnlindquist/herdr-pi-role. The checks in lab-scenarios.md run without it.'); } }, true);
+  add('harness', '/widget extension', () => { try { return widgetExtension(project); } catch { throw Error('not found. /lab test <Widget> needs it: pi install git:github.com/johnlindquist/herdr-pi-widget.'); } }, true);
   add('harness', '/split extension', () => { const hit = carriedExtensions(project).find(e => /herdr-pi-split/.test(e)); if (!hit) throw Error('not found. The /split check needs it: pi install git:github.com/johnlindquist/herdr-pi-split.'); return hit; }, true);
   const ready = part => checks.filter(c => c.part === part).every(c => c.ok);
   const workspace = ready('workspace'), harness = ready('harness');
@@ -425,7 +470,7 @@ export async function start(o, progress = () => {}) {
     // Guest Main stays read-only even for a work role: in one run a writable Main fixed the bug itself.
     const work = roleAccess(loc.dir) === 'work';
     const mainTools = o.mainTools || 'read,grep,find,ls';
-    const mainArgv = [...piBin, '--no-extensions', '-e', path.join(d.root, 'role-extension'), '--tools', mainTools, '--no-skills', '--no-prompt-templates', '--no-themes', '--name', 'Main', '--model', o.model, ...think];
+    const mainArgv = [...piBin, '--no-extensions', ...providerArgs(), '-e', path.join(d.root, 'role-extension'), '--tools', mainTools, '--no-skills', '--no-prompt-templates', '--no-themes', '--name', 'Main', '--model', o.model, ...think];
     const space = appJson(id, ['do', 'space.new', JSON.stringify({ machine: '', name: `Lab · ${role}`, folder: d.project, argv: mainArgv })], { timeout: 20000 });
     if (!space?.terminal) throw Error('Herdr Lab did not confirm guest Main.');
     const main = space.terminal;
@@ -462,7 +507,7 @@ export async function start(o, progress = () => {}) {
     writeRun(id, { phase: 'role', terminals, command: cmd });
 
     progress('Opening the Tester');
-    const testerArgv = [...piBin, '--no-extensions', '-e', path.join(HERE, 'tester', 'index.ts'), '--tools', 'lab_do,lab_look,lab_find,lab_verdict,lab_finish',
+    const testerArgv = [...piBin, '--no-extensions', ...providerArgs(), '-e', path.join(HERE, 'tester', 'index.ts'), '--tools', 'lab_do,lab_look,lab_find,lab_verdict,lab_finish',
       '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-mcp', '--no-session', '--name', 'Tester',
       '--model', o.testerModel || o.model, ...(o.testerThinking ? ['--thinking', o.testerThinking] : []),
       '--append-system-prompt', path.join(HERE, 'tester', 'prompt.md'), '--lab-run', id, 'Begin the black-box test.'];
@@ -471,6 +516,228 @@ export async function start(o, progress = () => {}) {
     const tester = await until(() => windowPanes(id).find(p => !before.has(p.terminal)), 30, 'the Tester pane');
     hc(id, ['label', tester.terminal, 'lab.pane=Tester'], { check: false });
     for (const name of extraPanes(spec, role)) progress(`Note: the file names a pane "${name}" that this lab does not open.`);
+    writeRun(id, { phase: 'testing', terminals: { ...terminals, Tester: tester.terminal } });
+    progress('Tester running');
+    return readRun(id);
+  } catch (err) {
+    writeRun(id, { phase: 'failed', error: err.message });
+    if (!o.keepOnError) await stop(id).catch(() => {});
+    err.run = id; throw err;
+  }
+}
+
+// ---------- widget tests ----------
+
+/** Read the widget's own spec from the lab copy. */
+export function widgetSpec(id, name) {
+  const copy = dirs(id).project;
+  const p = path.join(copy, 'widgets', slug(name), 'widget.json');
+  return readJson(p, null);
+}
+
+/** Apply a one-run model override to the copied widget.json. */
+function overrideWidgetModel(copy, name, model) {
+  if (!model) return;
+  const p = path.join(copy, 'widgets', slug(name), 'widget.json');
+  const spec = readJson(p, {});
+  spec.model = model;
+  writeJson(p, spec);
+}
+
+/** The widget pane id from the copied project, once /widget open has written it. */
+async function widgetPaneId(copy, name, seconds = 30) {
+  const p = path.join(copy, 'widgets', slug(name), '.pane.json');
+  const end = Date.now() + seconds * 1000;
+  for (;;) {
+    try { const j = readJson(p, null); if (j?.pane) return j.pane; } catch {}
+    if (Date.now() > end) throw Error(`Widget "${name}" pane did not appear in ${p}`);
+    await sleep(400);
+  }
+}
+
+/** Send a command to a loaded widget mod pane. */
+export function widgetCommand(id, command, args = {}) {
+  const r = readRun(id);
+  if (!r?.widgetPane) throw Error('Widget pane is not known.');
+  return appJson(id, ['do', `widget.${command}`, JSON.stringify({ pane: r.widgetPane, ...args })], { timeout: 15000 });
+}
+
+/** Press a key in the widget pane. */
+export async function widgetKey(id, key) {
+  return widgetCommand(id, `key_${key}`);
+}
+
+/** Read a project file from the lab copy. */
+export function widgetReadFile(id, relPath) {
+  const run = readRun(id);
+  if (!run) throw Error('Lab run not found.');
+  const copy = dirs(id).project;
+  const p = path.resolve(copy, relPath);
+  if (!p.startsWith(copy + path.sep)) throw Error('Path is outside the lab copy.');
+  const base = path.basename(p).toLowerCase();
+  if (base === 'instructions.md' || base === 'widget.json' || /\.(pem|key|p12)$/.test(base) || /(auth|credentials|secrets|tokens)/.test(base)) {
+    throw Error('Reading this file is not allowed.');
+  }
+  try { return fs.readFileSync(p, 'utf8'); } catch { return ''; }
+}
+
+/** Ask the widget mod to dump its current view, then read the dump file. */
+export async function widgetRead(id) {
+  const run = readRun(id);
+  if (!run) throw Error('Lab run not found.');
+  try { widgetCommand(id, 'dump'); } catch {}
+  await sleep(300);
+  const copy = dirs(id).project;
+  const dumpFile = path.join(copy, 'widgets', slug(run.role), '.dump.txt');
+  try { return fs.readFileSync(dumpFile, 'utf8'); } catch {}
+  // Fallback to state.json if the dump is not ready.
+  const stateFile = path.join(copy, 'widgets', slug(run.role), 'state.json');
+  let state;
+  try { state = readJson(stateFile, null); } catch { state = null; }
+  if (!state) return '(widget has no state yet)';
+  const lines = [`${run.role} · ${state.mode || 'live'} · ${state.status || 'unknown'} · ${state.at || ''}`];
+  if (state.error) lines.push(`Error: ${state.error}`);
+  for (const it of state.items || []) {
+    lines.push(`- [${it.tag || ''}] ${it.title}${it.detail ? ` · ${it.detail}` : ''}`);
+  }
+  return lines.join('\n');
+}
+
+/** Read the saved sample of a widget in the lab copy. */
+export function widgetSample(id, name) {
+  const copy = dirs(id).project;
+  const p = path.join(copy, 'widgets', slug(name), 'sample.json');
+  try { return fs.readFileSync(p, 'utf8'); } catch { return ''; }
+}
+
+
+/** Whether any tracked project file changed since the lab copy was committed. */
+export function widgetChanged(id) {
+  const copy = dirs(id).project;
+  const r = spawnSync('git', ['status', '--porcelain'], { cwd: copy, encoding: 'utf8' });
+  return (r.stdout || '').trim();
+}
+
+/** Wait until the widget pane's text stops changing and it is not refreshing. */
+export async function widgetQuiet(id, { quiet = 2, seconds = 60 } = {}) {
+  const end = Date.now() + seconds * 1000;
+  let last = '', since = Date.now();
+  let stable = false;
+  for (;;) {
+    const now = await widgetRead(id);
+    const text = typeof now === 'string' ? now : JSON.stringify(now);
+    const busy = /refreshing[…\.]/i.test(text);
+    if (busy) { stable = false; last = text; since = Date.now(); }
+    else if (text !== last) { last = text; since = Date.now(); stable = false; }
+    else if (!stable) {
+      if (Date.now() - since >= quiet * 1000) {
+        // Require one more unchanged read after the refresh indicator is gone.
+        stable = true; since = Date.now();
+      }
+    } else if (Date.now() - since >= quiet * 1000) {
+      return last;
+    }
+    if (Date.now() > end) return last;
+    await sleep(500);
+  }
+}
+
+/**
+ * Start a lab for one widget. Steps: copy the project, start a private core and Herdr Lab window,
+ * open guest Main, run the Before steps, open the widget with /widget open <name> --sample,
+ * then open the Tester below it.
+ */
+export async function startWidget(o, progress = () => {}) {
+  const project = path.resolve(o.project || process.cwd());
+  const name = String(o.name || '').trim();
+  if (!/^[a-z][a-z0-9_-]{0,31}$/i.test(name)) throw Error('Name the widget to test, e.g. /lab test memories.');
+  const loc = o.expectations ? { file: path.resolve(o.expectations), dir: path.dirname(path.resolve(o.expectations)) } : locateWidget(project, name);
+  if (loc.missing) throw Error(`No expectations for widget ${name}. Write ${path.relative(project, loc.file)} first.`);
+  const markdown = fs.readFileSync(loc.file, 'utf8');
+  const spec = parse(markdown, name);
+  const ext = widgetExtension(project, o.widgetExtension);
+  if (!o.model) throw Error('Choose the model the guest uses (provider/id).');
+  const piBin = piCommand();
+  const hcBin = which('hc'); if (!hcBin) throw Error('hc not on PATH.');
+
+  const id = 'lab-' + randomBytes(3).toString('hex');
+  const projectName = claim(id, project);
+  const d = dirs(id);
+  mkdir(d.root); mkdir(d.logs); mkdir(d.config); mkdir(d.sock);
+  fs.writeFileSync(path.join(d.root, 'expectations.md'), markdown);
+  const base = { id, version: VERSION, kind: 'widget', role: name, project, projectName, expectations: loc.file, roleDir: loc.dir, model: o.model, widgetModel: o.widgetModel, testerModel: o.testerModel || o.model, created: new Date().toISOString(), phase: 'starting', terminals: {} };
+  writeRun(id, base);
+  writeState(id, { id, role: name, title: spec.title, items: spec.items.map(i => ({ id: i.id, title: i.title, verdict: null })), result: null });
+  try {
+    await openLab(id, project, { background: o.background, agentFolder: undefined, withheld: [path.relative(project, loc.file)] }, progress);
+    overrideWidgetModel(d.project, name, o.widgetModel);
+    // Start each widget test from a clean widget state so Dismiss/Keep actions behave deterministically.
+    const widgetDir = path.join(d.project, 'widgets', slug(name));
+    for (const f of ['dismissed.md', 'kept.md', 'cleared.json']) {
+      try { fs.writeFileSync(path.join(widgetDir, f), ''); } catch {}
+    }
+    const widgetJson = widgetSpec(id, name);
+    for (const a of widgetJson?.actions || []) {
+      if (a.record) { try { fs.writeFileSync(path.join(d.project, a.record), ''); } catch {} }
+      if (a.file) {
+        const target = path.resolve(d.project, a.file);
+        if (target.startsWith(d.project + path.sep)) { try { fs.writeFileSync(target, ''); } catch {} }
+      }
+    }
+    // Re-commit the lab copy so the cleared widget state is the new baseline; otherwise
+    // every expectation sees MEMORIES.md/kept.md/dismissed.md as already modified.
+    spawnSync('git', ['add', '-A'], { cwd: d.project });
+    const who = ['-c', 'user.name=Herdr Lab', '-c', 'user.email=lab@herdr.invalid', '-c', 'commit.gpgsign=false'];
+    spawnSync('git', [...who, 'commit', '-q', '--no-verify', '-m', 'Widget test baseline'], { cwd: d.project });
+    fs.cpSync(ext, path.join(d.root, 'widget-extension'), { recursive: true, filter: s => !/node_modules|\.git$/.test(s) });
+    // Link the widget mod into the lab Herdr app so /widget open can load it.
+    const labMod = path.join(d.app, 'mods', 'widget');
+    try { fs.mkdirSync(path.dirname(labMod), { recursive: true }); fs.rmSync(labMod, { recursive: true, force: true }); fs.symlinkSync(path.join(d.root, 'widget-extension', 'mod'), labMod); } catch (e) { throw Error(`Could not link widget mod into lab Herdr app: ${e.message}`); }
+
+    progress('Starting guest Main');
+    const think = o.thinking ? ['--thinking', o.thinking] : [];
+    const mainTools = o.mainTools || 'read,grep,find,ls';
+    const mainArgv = [...piBin, '--no-extensions', ...providerArgs(), '-e', path.join(d.root, 'widget-extension'), '--tools', mainTools, '--no-skills', '--no-prompt-templates', '--no-themes', '--name', 'Main', '--model', o.model, ...think];
+    const space = appJson(id, ['do', 'space.new', JSON.stringify({ machine: '', name: `Lab · ${name}`, folder: d.project, argv: mainArgv })], { timeout: 20000 });
+    if (!space?.terminal) throw Error('Herdr Lab did not confirm guest Main.');
+    const main = space.terminal;
+    hc(id, ['label', main, 'lab.pane=Main'], { check: false });
+    writeRun(id, { phase: 'main', terminals: { Main: main }, space: space.space });
+    await piReady(id, main, 90);
+
+    const setup = [];
+    for (const step of spec.before.filter(s => s.kind === 'run')) {
+      progress(`Before: ${step.text.slice(0, 60)}`);
+      const r = spawnSync('/bin/sh', ['-c', step.text], { cwd: d.project, env: env(id), encoding: 'utf8', timeout: 120000 });
+      setup.push({ command: step.text, status: r.status, output: ((r.stdout || '') + (r.stderr || '')).slice(-2000) });
+      writeRun(id, { setup });
+      if (r.status !== 0) throw Error(`Before (line ${step.line}): "${step.text}" exited ${r.status ?? r.signal}: ${((r.stderr || r.stdout || '').trim().slice(-400)) || 'no output'}`);
+    }
+    for (const step of spec.before.filter(s => s.kind === 'do')) {
+      if (step.pane !== 'Main') throw Error(`Before steps run in Main only (line ${step.line}).`);
+      progress(`Before: ${step.text.slice(0, 60)}`);
+      await type(id, main, step.text, [main], { quiet: 2 });
+    }
+
+    progress(`Opening widget ${name} with /widget`);
+    hc(id, ['send', main, `/widget open ${name} --sample`, '--json'], { timeout: 20000 });
+    const widgetPane = await widgetPaneId(d.project, name, 60);
+    writeRun(id, { widgetPane, phase: 'widget' });
+    await widgetQuiet(id, { quiet: 2, seconds: 60 });
+    const terminals = { Main: main, [name]: widgetPane };
+    writeRun(id, { phase: 'widget', terminals });
+
+    progress('Opening the Tester');
+    const testerArgv = [...piBin, '--no-extensions', ...providerArgs(), '-e', path.join(HERE, 'tester', 'index.ts'), '--tools', 'lab_do,lab_look,lab_find,lab_verdict,lab_finish,lab_keys,lab_sample,lab_read,lab_changed',
+      '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-mcp', '--no-session', '--name', 'Tester',
+      '--model', o.testerModel || o.model, ...(o.testerThinking ? ['--thinking', o.testerThinking] : []),
+      '--append-system-prompt', path.join(HERE, 'tester', 'prompt-widget.md'), '--lab-run', id, 'Begin the widget test.'];
+    const mainPane = windowPanes(id).find(p => p.terminal === main)?.pane;
+    if (!mainPane) throw Error('Main pane not found in the lab window.');
+    const before = new Set(windowPanes(id).map(p => p.terminal));
+    appJson(id, ['do', 'pane.split', JSON.stringify({ pane: mainPane, direction: 'down', argv: testerArgv })], { timeout: 20000 });
+    const tester = await until(() => windowPanes(id).find(p => !before.has(p.terminal)), 30, 'the Tester pane');
+    hc(id, ['label', tester.terminal, 'lab.pane=Tester'], { check: false });
     writeRun(id, { phase: 'testing', terminals: { ...terminals, Tester: tester.terminal } });
     progress('Tester running');
     return readRun(id);

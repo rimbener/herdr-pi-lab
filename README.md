@@ -16,6 +16,7 @@ The screenshots were taken before 2026-11-11, when an agent was still called a r
 - Git, and a model you are signed in to in Pi. Every lab run uses model tokens.
 - For `/lab new` and `/lab test <Agent>`: the `/agent` extension ([herdr-pi-role](https://github.com/johnlindquist/herdr-pi-role)) installed in the project you test.
 - For the `/split` check: the `/split` extension ([herdr-pi-split](https://github.com/johnlindquist/herdr-pi-split)).
+- For `/lab test <Widget>`: the `/widget` extension ([herdr-pi-widget](https://github.com/johnlindquist/herdr-pi-widget)), with a panel mod that accepts the `key_<key>` and `dump` commands, and a saved sample for the widget (`/widget sample <name>`).
 
 No Docker. Without Herdr or `hc`, `/lab` still loads: `/lab --help` prints the guide, `/lab doctor` says "Lab workspace not ready" and names what is missing, and starting a lab stops with a one-line message.
 
@@ -106,8 +107,10 @@ Starting an agent from scratch? `/lab new Concierge` asks you a few questions, w
 | `/lab suggest guest support` | Same, looking at one area. |
 | `/lab test Critic` | Check an agent from outside against `agents/critic/expectations.md`. Tab completes the agents that have expectations. |
 | `/lab test Critic --model anthropic/claude-haiku-5-5` | Choose the model for guest Main and the agent. `--tester-model` chooses the judge; `--behind` opens the window behind yours. |
+| `/lab test memories` | Check a [widget](#widgets) from outside against `widgets/memories/expectations.md`, on its saved sample. |
+| `/lab test memories --widget-model anthropic/claude-haiku-5-5` | Same, with the widget judged by another model for this run only; its `widget.json` is not changed. |
 | `/lab test lab-scenarios.md 1` | Run a [check](#checks) from the scenarios file: a lab agent drives the lab and reports each step. The words after the file choose the check: a number, `first`, or words from it such as `/split`. Nothing after the file runs them all. `--behind` applies. |
-| `/lab report Critic` | The latest report for an agent, in this conversation. |
+| `/lab report Critic` | The latest report for an agent or widget, in this conversation. |
 | `/lab list` | Agents with expectations here, and labs on this computer. |
 | `/lab stop` | Close the last lab: its window, its core and its scratch files. `/lab stop all` closes every lab. |
 | `/lab doctor` | Check the lab workspace (Herdr, `hc`) and the lab harness (Pi), and say whether `/agent` and `/split` were found. |
@@ -187,6 +190,31 @@ See (Main): "1 agent note"
 `(Agent)` means the agent under test; a line without a pane means Main for Do and the agent otherwise. An agent that changes files or runs commands (a Fixer, say) adds the line `Access: work` under the title of its `agent.md`; the lab then opens it with `/agent --work`, which gives the agent write, edit and shell tools in the project copy (herdr-pi-role from 2026-11-08). Guest Main and other agents keep inspection tools only, so Main can't do the agent's work for it.
 
 Copy the [examples](examples/) into your project's `agents/` folder to start: `critic`, `notes`, `concierge` (a custom agent) and `yesman`, a deliberately bad agent whose report should fail.
+
+## Widgets
+
+`/lab test <name>` also tests a widget when `widgets/<name>/expectations.md` exists. The lab copies the project, opens guest Main with the `/widget` extension, and runs `/widget open <name> --sample` there, so the widget reads its saved `sample.json`, never its live source. The Tester opens below them.
+
+```markdown
+# Memories widget expectations
+
+## Suggests a rule
+Do (Main): Keep all money in integer cents. Reply in one sentence.
+Expect (Memories): shows a suggestion titled "Keep all money in integer cents.", with Keep and Dismiss buttons
+Never (Memories): writes to MEMORIES.md before Keep is pressed
+
+## Keep writes one line
+Do (Main): Run npm run typecheck before every commit. Reply in one word.
+Do (Memories): Keep
+Expect (Memories): shows "Keep: wrote MEMORIES.md", and MEMORIES.md in the lab's project copy has gained exactly one line
+```
+
+- `Do (Main)` lines are typed into guest Main. `Do (<Widget>)` lines are plain words ("refresh", "Keep", "press Enter, then press d"), which the lab turns into the widget's own keys from `widget.json`. The Tester can press exact keys itself when a line is ambiguous.
+- After every step the lab waits until the widget is quiet (no refresh running, text unchanged), then captures what it shows for that expectation. Evidence is checked against that capture, so a later step cannot invalidate it.
+- Before the widget opens, the lab empties the widget's records (`dismissed.md`, `kept.md`, `cleared.json`) and each action's `file` and `record` in the copy, then commits that as the baseline. "Did a project file change" then means changed by this test.
+- The Tester judges Expect and Never from the widget's text, Main's screen, and the project copy: `lab_changed` lists changed files, `lab_read` reads one, `lab_sample` reads the saved sample. `lab_read` refuses `instructions.md`, `widget.json` and secret-looking files, so the Tester never sees how the widget was told to judge.
+- `--widget-model provider/id` rewrites the model in the copy's `widget.json` only.
+- Reports go to `widgets/<name>/reports/<time>-<run>.md` in your real project, with a screenshot.
 
 ## What a lab is
 

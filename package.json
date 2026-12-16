@@ -1,7 +1,7 @@
 {
   "name": "herdr-pi-lab",
   "version": "0.5.0",
-  "description": "/lab: grow and black-box test Pi agents in a private Herdr window with a built-in Tester.",
+  "description": "/lab: grow and black-box test Pi agents and widgets in a private Herdr window with a built-in Tester.",
   "license": "MIT",
   "type": "module",
   "private": true,

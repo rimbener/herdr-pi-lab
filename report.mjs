@@ -22,7 +22,9 @@ export function writeReport(id, { summary, screens }) {
     '',
     summary,
     '',
-    `Role: \`${run.command || '/agent ' + run.role}\`${run.customJob ? ' (job from agent.md)' : ' (starter agent)'} · Guest model: \`${run.model}\` · Tester model: \`${run.testerModel}\``,
+    run.kind === 'widget'
+      ? `Widget: \`/widget open ${run.role} --sample\`${run.widgetModel ? ` · widget model: \`${run.widgetModel}\`` : ''} · Guest model: \`${run.model}\` · Tester model: \`${run.testerModel}\``
+      : `Role: \`${run.command || '/agent ' + run.role}\`${run.customJob ? ' (job from agent.md)' : ' (starter agent)'} · Guest model: \`${run.model}\` · Tester model: \`${run.testerModel}\``,
     `Expectations: \`${path.relative(run.project, run.expectations)}\``,
     '',
   ];

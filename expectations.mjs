@@ -103,6 +103,21 @@ export function locate(project, role) {
   return { file: path.join(project, 'agents', s, 'expectations.md'), dir: path.join(project, 'agents', s), missing: true };
 }
 
+/** Find the expectations file for a widget: widgets/<slug>/expectations.md. */
+export function locateWidget(project, name) {
+  const s = slug(name);
+  const dir = path.join(project, 'widgets', s);
+  const file = path.join(dir, 'expectations.md');
+  if (fs.existsSync(file)) return { file, dir, missing: !fs.existsSync(path.join(dir, 'widget.json')) };
+  return { file, dir, missing: true };
+}
+
+/** Whether this project has a widget with expectations. */
+export function isWidget(project, name) {
+  const s = slug(name);
+  return fs.existsSync(path.join(project, 'widgets', s, 'widget.json')) && fs.existsSync(path.join(project, 'widgets', s, 'expectations.md'));
+}
+
 /** A custom agent's job is the "## Job" section of agent.md beside the expectations. */
 /** "Access: work" in agent.md means the agent changes files or runs commands, so the lab opens it with /agent --work. */
 /** agent.md, or role.md (its name until 2026-11-11) when that is what the folder has. */
