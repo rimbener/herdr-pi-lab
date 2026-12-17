@@ -62,6 +62,10 @@ test('the old names still work: (Role), roles/<name>/ and role.md', () => {
 	const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-old-'));
 	fs.mkdirSync(path.join(d, 'roles/notes'), { recursive: true }); fs.writeFileSync(path.join(d, 'roles/notes/expectations.md'), '# Notes expectations\n'); fs.writeFileSync(path.join(d, 'roles/notes/role.md'), '# Notes\n## Job\nKeep notes.\n');
 	const loc = locate(d, 'Notes'); expect(loc.missing).toBeUndefined(); expect(job(loc.dir)).toBe('Keep notes.');
-	expect(locate(d, 'Critic').file).toBe(path.join(d, 'agents/critic/expectations.md'));
+	expect(locate(d, 'Critic').file).toBe(path.join(d, '.agents/agents/critic/expectations.md'));
+	// .agents/agents/ wins over the older agents/ and roles/ folders
+	fs.mkdirSync(path.join(d, 'agents/notes'), { recursive: true }); fs.writeFileSync(path.join(d, 'agents/notes/expectations.md'), '# old\n');
+	fs.mkdirSync(path.join(d, '.agents/agents/notes'), { recursive: true }); fs.writeFileSync(path.join(d, '.agents/agents/notes/expectations.md'), '# new\n');
+	expect(locate(d, 'Notes').dir).toBe(path.join(d, '.agents/agents/notes'));
 	fs.rmSync(d, { recursive: true });
 });

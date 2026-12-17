@@ -93,14 +93,17 @@ export function contains(screen, quote) {
   return q.length > 0 && fold(screen).includes(q);
 }
 
-/** Find the expectations file for a role: agents/<slug>/expectations.md, then agents/<slug>/expectations.md. */
+/** Folders that hold saved agents, most preferred first. New agents are written to the first. */
+export const AGENT_DIRS = ['.agents/agents', 'agents', 'roles']; // agents/ and roles/ are older names
+
+/** Find the expectations file for a role: .agents/agents/<slug>/expectations.md, then the older agents/ and roles/ folders. */
 export function locate(project, role) {
   const s = slug(role);
-  for (const dir of ['agents', 'roles']) { // roles/ is the folder's old name
+  for (const dir of AGENT_DIRS) {
     const file = path.join(project, dir, s, 'expectations.md');
     if (fs.existsSync(file)) return { file, dir: path.dirname(file) };
   }
-  return { file: path.join(project, 'agents', s, 'expectations.md'), dir: path.join(project, 'agents', s), missing: true };
+  return { file: path.join(project, AGENT_DIRS[0], s, 'expectations.md'), dir: path.join(project, AGENT_DIRS[0], s), missing: true };
 }
 
 /** Find the expectations file for a widget: widgets/<slug>/expectations.md. */

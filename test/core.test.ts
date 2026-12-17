@@ -33,6 +33,12 @@ test('stopping a lab removes only a project copy directly inside the lab folder'
 	for (const p of [undefined, '/Users/me/dev/rentaplace', '/Users/me/.lab', '/Users/me/.lab/app', '/Users/me/.lab/lab-1a2b3c', '/Users/me/.lab/a/b']) expect(isCopyPlace(p as any, home)).toBe(false);
 });
 
+test('the lab copy rule holds inside .agents/agents/ too', () => {
+	const own = '.agents/agents/booking';
+	for (const f of ['.agents/agents/booking/agent.md', '.agents/agents/booking/memories.md']) expect(labCopies(f, own)).toBe(true);
+	for (const f of ['.agents/agents/booking/expectations.md', '.agents/agents/booking/reports/x.md', '.agents/agents/pricing/agent.md']) expect(labCopies(f, own)).toBe(false);
+	expect(labCopies('.agents/widgets/memories/widget.json', own)).toBe(true);
+});
 test('the rule for the lab copy: the tested agent gets its own folder, never a test', () => {
 	const own = 'agents/booking';
 	// Its own knowledge files, directly in its folder.

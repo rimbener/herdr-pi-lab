@@ -173,18 +173,18 @@ export function inheritLook(appHome, core) {
 // /agent opens agents/<name>/agent.md, and a job that says "the glossary beside this file" needs the glossary.
 // Still withheld from that folder: any file with "expectation" in its name, and every subfolder (reports/).
 const TESTS = /(^|\/)(expectations|lab-scenarios)\.md$/i;
-const AGENT_FOLDERS = /(^|\/)(agents|roles)(\/|$)/i;
+const AGENT_FOLDERS = /(^|\/)(agents|roles)(\/|$)/i; // also matches .agents/agents/
 const SKIP = /(^|\/)(reports|lab-reports|\.git|node_modules|\.pi|\.cache|dist|build|\.next|\.venv|__pycache__)(\/|$)|(^|\/)\.env|(auth|credentials?|secrets?|tokens?)\.(json|txt|ya?ml)$|\.(pem|key|p12)$/i;
 /**
  * Does this project file (a path relative to the project) go into the lab's copy?
- * agentFolder is the tested agent's folder relative to the project ("agents/booking"); a check has none.
+ * agentFolder is the tested agent's folder relative to the project (".agents/agents/booking"); a check has none.
  */
 export function labCopies(file, agentFolder) {
   const f = String(file).replace(/\\/g, '/');
   if (TESTS.test(f) || SKIP.test(f)) return false;
   if (!AGENT_FOLDERS.test(f)) return true;
   const own = String(agentFolder || '').replace(/\\/g, '/').replace(/\/+$/, '');
-  if (!/^(agents|roles)\/[^/]+$/i.test(own) || !f.toLowerCase().startsWith(own.toLowerCase() + '/')) return false;
+  if (!/^(\.agents\/agents|agents|roles)\/[^/]+$/i.test(own) || !f.toLowerCase().startsWith(own.toLowerCase() + '/')) return false;
   const name = f.slice(own.length + 1);
   return !name.includes('/') && !/expectation/i.test(name);
 }
