@@ -148,3 +148,20 @@ export function job(dir) {
   if (body.length > 2400) throw Error(`${file}: the Job section is ${body.length} characters; /agent accepts up to 2,400.`);
   return body;
 }
+
+/** Key names a widget step may say after "press". */
+const KEY_NAMES = { enter: 'enter', return: 'enter', escape: 'escape', esc: 'escape', space: ' ', up: 'up', down: 'down', home: 'home', end: 'end' };
+/**
+ * Keys a widget step names explicitly, in the order it names them: "press w (Keep), then press y" -> ['w', 'y'].
+ * Words in parentheses only describe the key. Empty when the step names no key.
+ */
+export function pressedKeys(text) {
+  const t = String(text).toLowerCase().replace(/\([^)]*\)/g, ' ');
+  const out = [];
+  for (const m of t.matchAll(/\bpress(?:es|ed)?\s+(?:the\s+)?(?:key\s+)?["'`]?([a-z]+|[a-z0-9])\b/g)) {
+    const k = m[1];
+    if (KEY_NAMES[k]) out.push(KEY_NAMES[k]);
+    else if (k.length === 1) out.push(k);
+  }
+  return out;
+}

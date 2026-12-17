@@ -8,7 +8,7 @@ import { Type } from 'typebox';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as core from '../core.mjs';
-import { parse, steps, observed, judged, contains } from '../expectations.mjs';
+import { parse, steps, observed, judged, contains, pressedKeys } from '../expectations.mjs';
 import { writeReport } from '../report.mjs';
 
 const text = (t: string, summary?: string) => ({ content: [{ type: 'text' as const, text: t }], details: { summary } });
@@ -56,6 +56,9 @@ export default function (pi: ExtensionAPI) {
 		return map;
 	};
 	const widgetAction = (text: string, actions: Record<string, string>) => {
+		// A step that names its keys ("press w, then press y") gets exactly those, in its order.
+		const pressed = pressedKeys(text);
+		if (pressed.length) return pressed;
 		const t = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 		const keys: string[] = [];
 		// Selection first, then actions.

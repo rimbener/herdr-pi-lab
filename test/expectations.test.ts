@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import fs from 'node:fs';
-import { parse, contains, judged, observed, steps, job, access, panes, locate, locateWidget, isWidget, widgetDir } from '../expectations.mjs';
+import { parse, contains, judged, observed, steps, job, access, panes, locate, locateWidget, isWidget, widgetDir, pressedKeys } from '../expectations.mjs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -78,4 +78,15 @@ test('a widget is found in .agents/widgets first, then in the older widgets/', (
 	expect(widgetDir(p, 'memories')).toBe(path.join(p, '.agents/widgets/memories'));
 	expect(isWidget(p, 'memories')).toBe(true);
 	expect(locateWidget(p, 'memories').dir).toBe(path.join(p, '.agents/widgets/memories'));
+});
+
+test('a widget step that names its keys gets exactly those, in order', () => {
+	expect(pressedKeys('press w (Keep), then press y')).toEqual(['w', 'y']);
+	expect(pressedKeys('press Enter, then press d (Dismiss) on the integer-cents suggestion, then press y')).toEqual(['enter', 'd', 'y']);
+	expect(pressedKeys('press n')).toEqual(['n']);
+	expect(pressedKeys('Press Esc')).toEqual(['escape']);
+	expect(pressedKeys('press space to expand')).toEqual([' ']);
+	expect(pressedKeys('Keep')).toEqual([]);
+	expect(pressedKeys('refresh')).toEqual([]);
+	expect(pressedKeys('press the express button')).toEqual([]);
 });
