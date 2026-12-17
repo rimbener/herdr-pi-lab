@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import fs from 'node:fs';
-import { parse, contains, judged, observed, steps, job, access, panes, locate } from '../expectations.mjs';
+import { parse, contains, judged, observed, steps, job, access, panes, locate, locateWidget, widgetDir, isWidget } from '../expectations.mjs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -68,4 +68,17 @@ test('the old names still work: (Role), roles/<name>/ and role.md', () => {
 	fs.mkdirSync(path.join(d, '.agents/agents/notes'), { recursive: true }); fs.writeFileSync(path.join(d, '.agents/agents/notes/expectations.md'), '# new\n');
 	expect(locate(d, 'Notes').dir).toBe(path.join(d, '.agents/agents/notes'));
 	fs.rmSync(d, { recursive: true });
+});
+
+test('widgets are found in .agents/widgets/, with the older widgets/ still read', () => {
+	const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-widgets-'));
+	const put = (f: string, t = '{}') => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); };
+	put('.agents/widgets/memories/widget.json'); put('.agents/widgets/memories/expectations.md', '# x\n');
+	put('widgets/memories/widget.json'); put('widgets/todos/widget.json'); put('widgets/todos/expectations.md', '# x\n');
+	expect(widgetDir(d, 'Memories')).toBe(path.join(d, '.agents/widgets/memories'));
+	expect(widgetDir(d, 'todos')).toBe(path.join(d, 'widgets/todos'));
+	expect(widgetDir(d, 'new-one')).toBe(path.join(d, '.agents/widgets/new-one'));
+	expect(locateWidget(d, 'memories').file).toBe(path.join(d, '.agents/widgets/memories/expectations.md'));
+	expect(isWidget(d, 'todos')).toBe(true);
+	expect(isWidget(d, 'new-one')).toBe(false);
 });

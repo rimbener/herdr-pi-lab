@@ -42,7 +42,7 @@ export function labHelp(shortcut?: string): string {
 		'',
 		...examples.map(item => `/lab ${item.value}  —  ${item.description}`),
 		'',
-		'Expectations live in .agents/agents/<agent>/expectations.md, beside an optional agent.md whose "## Job" section is the agent\'s job, or in widgets/<widget>/expectations.md beside widget.json. Each "## Title" is one expectation:',
+		'Expectations live in .agents/agents/<agent>/expectations.md, beside an optional agent.md whose "## Job" section is the agent\'s job, or in .agents/widgets/<widget>/expectations.md beside widget.json. Each "## Title" is one expectation:',
 		'  Do (Main): Add a minimum stay rule. Just tell me the rule you\'d add.',
 		'  Do (<widget>): refresh                # the widget\'s own key or button',
 		'  Expect (Critic): points out a decision Main assumed, such as how many nights, and asks about it',
@@ -55,7 +55,7 @@ export function labHelp(shortcut?: string): string {
 		'',
 		'/lab suggest reads this conversation, your agents\' reports and the project\'s records, and proposes up to three agents you don\'t have, each with where it saw the friction and the /lab new line that starts it. It builds nothing.',
 		'/lab new asks a few questions, writes the expectations for you to approve, then writes agent.md and runs the lab until the agent passes or needs you. /lab test runs the same check again after you change the agent or its expectations.',
-		'Reports: .agents/agents/<agent>/reports/<time>-<run>.md or widgets/<widget>/reports/<time>-<run>.md with a screenshot. The lab stays open so you can look; /lab stop closes it.',
+		'Reports: .agents/agents/<agent>/reports/<time>-<run>.md or .agents/widgets/<widget>/reports/<time>-<run>.md with a screenshot. The lab stays open so you can look; /lab stop closes it.',
 		'Models: guest Main uses this conversation\'s model unless you pass --model. The agent opens on /agent\'s fast default (Haiku), as it would for you, unless --agent-model provider/id (or main). The widget uses its own configured model unless --widget-model provider/id. The Tester uses Main\'s model unless --tester-model. Each lab run costs model tokens.',
 		`Type a space after /lab for examples; ↑/↓ and Tab insert one.${shortcut ? ` Shortcut: ${shortcut}.` : ''}`,
 	].join('\n');

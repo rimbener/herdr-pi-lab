@@ -5,7 +5,7 @@ import { Type } from 'typebox';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as core from './core.mjs';
-import { AGENT_DIRS, FORMAT, locate, locateWidget, isWidget, slug } from './expectations.mjs';
+import { AGENT_DIRS, WIDGET_DIRS, FORMAT, locate, locateWidget, isWidget, slug } from './expectations.mjs';
 import { checkMessage, headline, isScenariosFile, resolveChecks, SCENARIOS_FORMAT } from './scenarios.mjs';
 import { installLabGuidance, labCompletions, labHelp, LAB_USAGE, STARTERS, suggestPrompt } from './guidance.ts';
 
@@ -26,14 +26,16 @@ export function projectRoles(cwd: string): string[] {
 }
 /** Widgets in this project that already have expectations. */
 export function projectWidgets(cwd: string): string[] {
-	const root = path.join(cwd, 'widgets');
-	if (!fs.existsSync(root)) return [];
 	const out: string[] = [];
-	for (const n of fs.readdirSync(root)) {
-		const dir = path.join(root, n);
-		if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
+	for (const base of WIDGET_DIRS) {
+		const root = path.join(cwd, base);
+		if (!fs.existsSync(root)) continue;
+		for (const n of fs.readdirSync(root)) {
+			const dir = path.join(root, n);
+			if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
+		}
 	}
-	return out;
+	return [...new Set(out)];
 }
 /** Agents and widgets that can be tested. */
 export function projectTestables(cwd: string): string[] {
