@@ -41,7 +41,7 @@ test('dim hints describe the next argument, only for single-line /lab', () => {
 
 test('help shows the examples and the expectation format', () => {
 	const h = labHelp();
-	for (const s of ['/lab new Concierge', '/lab test Critic', 'Do (Main):', 'Expect (Critic):', 'agents/<agent>/expectations.md', '/lab stop']) expect(h).toContain(s);
+	for (const s of ['/lab new Concierge', '/lab test Critic', 'Do (Main):', 'Expect (Critic):', '.agents/agents/<agent>/expectations.md', '/lab stop']) expect(h).toContain(s);
 });
 
 test('/lab suggest completes, hints, keeps free-form focus, and is in the guide', () => {

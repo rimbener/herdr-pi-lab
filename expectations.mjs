@@ -93,29 +93,26 @@ export function contains(screen, quote) {
   return q.length > 0 && fold(screen).includes(q);
 }
 
-/** Folders that hold saved agents, most preferred first. New agents are written to the first. */
-export const AGENT_DIRS = ['.agents/agents', 'agents', 'roles']; // agents/ and roles/ are older names
+/** The folder that holds saved agents. */
+export const AGENTS_DIR = '.agents/agents';
 
-/** Find the expectations file for a role: .agents/agents/<slug>/expectations.md, then the older agents/ and roles/ folders. */
+/** Find the expectations file for an agent: .agents/agents/<slug>/expectations.md. */
 export function locate(project, role) {
   const s = slug(role);
-  for (const dir of AGENT_DIRS) {
-    const file = path.join(project, dir, s, 'expectations.md');
-    if (fs.existsSync(file)) return { file, dir: path.dirname(file) };
-  }
-  return { file: path.join(project, AGENT_DIRS[0], s, 'expectations.md'), dir: path.join(project, AGENT_DIRS[0], s), missing: true };
+  const dir = path.join(project, AGENTS_DIR, s);
+  const file = path.join(dir, 'expectations.md');
+  return fs.existsSync(file) ? { file, dir } : { file, dir, missing: true };
 }
 
-/** Folders that hold widgets, most preferred first. New widgets are written to the first. */
-export const WIDGET_DIRS = ['.agents/widgets', 'widgets']; // widgets/ is the older name
+/** The folder that holds widgets. */
+export const WIDGETS_DIR = '.agents/widgets';
 
-/** The folder of a widget: where its widget.json is, else the first existing folder, else the preferred one. */
+/** The folder of a widget: .agents/widgets/<slug>. */
 export function widgetDir(project, name) {
-  const dirs = WIDGET_DIRS.map(d => path.join(project, d, slug(name)));
-  return dirs.find(d => fs.existsSync(path.join(d, 'widget.json'))) ?? dirs.find(d => fs.existsSync(d)) ?? dirs[0];
+  return path.join(project, WIDGETS_DIR, slug(name));
 }
 
-/** Find the expectations file for a widget: .agents/widgets/<slug>/expectations.md, then widgets/<slug>/. */
+/** Find the expectations file for a widget: .agents/widgets/<slug>/expectations.md. */
 export function locateWidget(project, name) {
   const s = slug(name);
   const dir = widgetDir(project, name);
@@ -133,8 +130,8 @@ export function isWidget(project, name) {
 
 /** A custom agent's job is the "## Job" section of agent.md beside the expectations. */
 /** "Access: work" in agent.md means the agent changes files or runs commands, so the lab opens it with /agent --work. */
-/** agent.md, or role.md (its name until 2026-11-11) when that is what the folder has. */
-export function agentFile(dir) { const now = path.join(dir, 'agent.md'), old = path.join(dir, 'role.md'); return !fs.existsSync(now) && fs.existsSync(old) ? old : now; }
+/** The agent.md in an agent's folder. */
+export function agentFile(dir) { return path.join(dir, 'agent.md'); }
 
 export function access(dir) {
   const file = agentFile(dir);

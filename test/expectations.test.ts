@@ -56,29 +56,28 @@ test('Access: work in agent.md opens the agent with workspace tools', () => {
 	expect(access(dir)).toBe('read');
 });
 
-test('the old names still work: (Role), roles/<name>/ and role.md', () => {
-	const s = parse('## A\nDo: hi\nSee (Role): "ok"', 'Notes');
-	expect(observed(s.items[0])).toMatchObject([{ kind: 'see', pane: 'Notes', text: 'ok' }]);
-	const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-old-'));
-	fs.mkdirSync(path.join(d, 'roles/notes'), { recursive: true }); fs.writeFileSync(path.join(d, 'roles/notes/expectations.md'), '# Notes expectations\n'); fs.writeFileSync(path.join(d, 'roles/notes/role.md'), '# Notes\n## Job\nKeep notes.\n');
+test('agents are found in .agents/agents/, and a missing one points there', () => {
+	const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-agents-'));
+	fs.mkdirSync(path.join(d, '.agents/agents/notes'), { recursive: true });
+	fs.writeFileSync(path.join(d, '.agents/agents/notes/expectations.md'), '# Notes expectations\n');
+	fs.writeFileSync(path.join(d, '.agents/agents/notes/agent.md'), '# Notes\n## Job\nKeep notes.\n');
 	const loc = locate(d, 'Notes'); expect(loc.missing).toBeUndefined(); expect(job(loc.dir)).toBe('Keep notes.');
 	expect(locate(d, 'Critic').file).toBe(path.join(d, '.agents/agents/critic/expectations.md'));
-	// .agents/agents/ wins over the older agents/ and roles/ folders
-	fs.mkdirSync(path.join(d, 'agents/notes'), { recursive: true }); fs.writeFileSync(path.join(d, 'agents/notes/expectations.md'), '# old\n');
-	fs.mkdirSync(path.join(d, '.agents/agents/notes'), { recursive: true }); fs.writeFileSync(path.join(d, '.agents/agents/notes/expectations.md'), '# new\n');
-	expect(locate(d, 'Notes').dir).toBe(path.join(d, '.agents/agents/notes'));
+	expect(locate(d, 'Critic').missing).toBe(true);
+	// the old top-level agents/ folder is not read
+	fs.mkdirSync(path.join(d, 'agents/old'), { recursive: true }); fs.writeFileSync(path.join(d, 'agents/old/expectations.md'), '# old\n');
+	expect(locate(d, 'Old').missing).toBe(true);
 	fs.rmSync(d, { recursive: true });
 });
 
-test('widgets are found in .agents/widgets/, with the older widgets/ still read', () => {
+test('widgets are found in .agents/widgets/ only', () => {
 	const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-widgets-'));
 	const put = (f: string, t = '{}') => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); };
 	put('.agents/widgets/memories/widget.json'); put('.agents/widgets/memories/expectations.md', '# x\n');
 	put('widgets/memories/widget.json'); put('widgets/todos/widget.json'); put('widgets/todos/expectations.md', '# x\n');
 	expect(widgetDir(d, 'Memories')).toBe(path.join(d, '.agents/widgets/memories'));
-	expect(widgetDir(d, 'todos')).toBe(path.join(d, 'widgets/todos'));
 	expect(widgetDir(d, 'new-one')).toBe(path.join(d, '.agents/widgets/new-one'));
 	expect(locateWidget(d, 'memories').file).toBe(path.join(d, '.agents/widgets/memories/expectations.md'));
-	expect(isWidget(d, 'todos')).toBe(true);
+	expect(isWidget(d, 'todos')).toBe(false); // the old widgets/ folder is not read
 	expect(isWidget(d, 'new-one')).toBe(false);
 });

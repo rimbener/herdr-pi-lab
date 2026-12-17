@@ -6,8 +6,6 @@ This is the lab John Lindquist uses in MEGA.dev S04E01 ("Splitting Conversations
 
 ![A Herdr Lab window: guest Main on the left, the agent above right, the Tester's checklist below it](docs/lab-window.png)
 
-The screenshots were taken before 2026-11-11, when an agent was still called a role: where a picture says `/role`, `roles/` or `role.md`, read `/agent`, `agents/` and `agent.md`.
-
 ## Requirements
 
 - macOS, or Linux (Linux has not been tested yet).
@@ -160,7 +158,7 @@ A check is refused before any lab starts when the file is missing, has no checks
 
 ## Expectations
 
-Each agent has a folder (older projects may still use `agents/`, which also works): `.agents/agents/<agent>/expectations.md`, an optional `agent.md`, and `reports/`. A starter agent such as Critic needs only expectations; a new agent's `agent.md` has a `## Job` section, which is the only part `/agent` receives, plus `## Use it when` and `## Examples` for people.
+Each agent has a folder: `.agents/agents/<agent>/expectations.md`, an optional `agent.md`, and `reports/`. A starter agent such as Critic needs only expectations; a new agent's `agent.md` has a `## Job` section, which is the only part `/agent` receives, plus `## Use it when` and `## Examples` for people.
 
 ```markdown
 # Critic expectations
