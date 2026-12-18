@@ -166,25 +166,25 @@ export function inheritLook(appHome, core) {
 // ---------- the guest project and Pi profile ----------
 
 // What the lab copies, decided in one place (labCopies).
-// Left out everywhere: every expectations.md and lab-scenarios.md, reports, agents/ and roles/, Git and build
+// Left out everywhere: every expectations.md and lab-scenarios.md, reports, .agents/agents/, Git and build
 // folders, secrets-looking files. The agent under test must never read a test: its own or another agent's.
-// The one exception: the files directly inside the tested agent's own folder (agents/<agent>/agent.md,
+// The one exception: the files directly inside the tested agent's own folder (.agents/agents/<agent>/agent.md,
 // memories.md, glossary.md, owns.txt, whatever it keeps there) are copied, because that folder is the agent:
-// /agent opens agents/<name>/agent.md, and a job that says "the glossary beside this file" needs the glossary.
+// /agent opens .agents/agents/<name>/agent.md, and a job that says "the glossary beside this file" needs the glossary.
 // Still withheld from that folder: any file with "expectation" in its name, and every subfolder (reports/).
 const TESTS = /(^|\/)(expectations|lab-scenarios)\.md$/i;
-const AGENT_FOLDERS = /(^|\/)(agents|roles)(\/|$)/i;
+const AGENT_FOLDERS = /(^|\/)\.agents\/agents(\/|$)/i;
 const SKIP = /(^|\/)(reports|lab-reports|\.git|node_modules|\.pi|\.cache|dist|build|\.next|\.venv|__pycache__)(\/|$)|(^|\/)\.env|(auth|credentials?|secrets?|tokens?)\.(json|txt|ya?ml)$|\.(pem|key|p12)$/i;
 /**
  * Does this project file (a path relative to the project) go into the lab's copy?
- * agentFolder is the tested agent's folder relative to the project ("agents/booking"); a check has none.
+ * agentFolder is the tested agent's folder relative to the project (".agents/agents/booking"); a check has none.
  */
 export function labCopies(file, agentFolder) {
   const f = String(file).replace(/\\/g, '/');
   if (TESTS.test(f) || SKIP.test(f)) return false;
   if (!AGENT_FOLDERS.test(f)) return true;
   const own = String(agentFolder || '').replace(/\\/g, '/').replace(/\/+$/, '');
-  if (!/^(agents|roles)\/[^/]+$/i.test(own) || !f.toLowerCase().startsWith(own.toLowerCase() + '/')) return false;
+  if (!/^\.agents\/agents\/[^/]+$/i.test(own) || !f.toLowerCase().startsWith(own.toLowerCase() + '/')) return false;
   const name = f.slice(own.length + 1);
   return !name.includes('/') && !/expectation/i.test(name);
 }

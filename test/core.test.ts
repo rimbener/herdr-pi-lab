@@ -34,20 +34,20 @@ test('stopping a lab removes only a project copy directly inside the lab folder'
 });
 
 test('the rule for the lab copy: the tested agent gets its own folder, never a test', () => {
-	const own = 'agents/booking';
+	const own = '.agents/agents/booking';
 	// Its own knowledge files, directly in its folder.
-	for (const f of ['agents/booking/agent.md', 'agents/booking/memories.md', 'agents/booking/glossary.md', 'agents/booking/owns.txt', 'roles/booking/role.md']) expect(labCopies(f, f.startsWith('roles') ? 'roles/booking' : own)).toBe(true);
+	for (const f of ['.agents/agents/booking/agent.md', '.agents/agents/booking/memories.md', '.agents/agents/booking/glossary.md', '.agents/agents/booking/owns.txt']) expect(labCopies(f, own)).toBe(true);
 	// Never a test, under any spelling, in its own folder or anywhere else.
-	for (const f of ['agents/booking/expectations.md', 'agents/booking/Expectations.md', 'agents/booking/expectations.old.md', 'agents/booking/old-expectations.txt', 'agents/pricing/expectations.md', 'expectations.md', 'docs/expectations.md', 'lab-scenarios.md']) expect(labCopies(f, own)).toBe(false);
+	for (const f of ['.agents/agents/booking/expectations.md', '.agents/agents/booking/Expectations.md', '.agents/agents/booking/expectations.old.md', '.agents/agents/booking/old-expectations.txt', '.agents/agents/pricing/expectations.md', 'expectations.md', 'docs/expectations.md', 'lab-scenarios.md']) expect(labCopies(f, own)).toBe(false);
 	// Reports quote the expectations; subfolders stay out.
-	for (const f of ['agents/booking/reports/2026-11-15-lab-ad5a7a.md', 'agents/booking/notes/draft.md', 'lab-reports/x.md']) expect(labCopies(f, own)).toBe(false);
+	for (const f of ['.agents/agents/booking/reports/2026-11-15-lab-ad5a7a.md', '.agents/agents/booking/notes/draft.md', 'lab-reports/x.md']) expect(labCopies(f, own)).toBe(false);
 	// Another agent's folder stays out whole.
-	for (const f of ['agents/pricing/agent.md', 'agents/pricing/memories.md', 'agents/booking-old/glossary.md', 'packages/api/agents/booking/glossary.md']) expect(labCopies(f, own)).toBe(false);
+	for (const f of ['.agents/agents/pricing/agent.md', '.agents/agents/pricing/memories.md', '.agents/agents/booking-old/glossary.md', 'packages/api/.agents/agents/booking/glossary.md']) expect(labCopies(f, own)).toBe(false);
 	// Secrets-looking files stay out even there; the rest of the project is copied as before.
-	for (const f of ['agents/booking/secrets.json', 'agents/booking/.env', '.env.local', '.git/config', '.pi/settings.json', 'node_modules/x/index.js']) expect(labCopies(f, own)).toBe(false);
+	for (const f of ['.agents/agents/booking/secrets.json', '.agents/agents/booking/.env', '.env.local', '.git/config', '.pi/settings.json', 'node_modules/x/index.js']) expect(labCopies(f, own)).toBe(false);
 	for (const f of ['src/domain/bookings.ts', 'GLOSSARY.md', 'README.md', 'test/hold-price.test.ts']) expect(labCopies(f, own)).toBe(true);
 	// A check (/lab test lab-scenarios.md) tests no agent: no agent folder at all, as before.
-	for (const folder of [undefined, '', 'agents', 'agents/', 'src', '.', '../agents/booking', 'agents/booking/reports']) expect(labCopies('agents/booking/glossary.md', folder as any)).toBe(false);
+	for (const folder of [undefined, '', 'agents', '.agents/agents/', 'src', '.', '../agents/booking', '.agents/agents/booking/reports']) expect(labCopies('.agents/agents/booking/glossary.md', folder as any)).toBe(false);
 });
 
 test('a lab copy of a real project holds the agent\'s knowledge and no expectations file', () => {
@@ -56,21 +56,21 @@ test('a lab copy of a real project holds the agent\'s knowledge and no expectati
 	const all = (dir: string) => (fs.readdirSync(dir, { recursive: true }) as string[]).filter(f => !f.startsWith('.git') && fs.statSync(path.join(dir, f)).isFile()).map(f => f.split(path.sep).join('/')).sort();
 	try {
 		for (const f of ['src/bookings.ts', 'GLOSSARY.md', 'lab-scenarios.md',
-			'agents/booking/agent.md', 'agents/booking/memories.md', 'agents/booking/glossary.md', 'agents/booking/owns.txt', 'agents/booking/checks.md', 'agents/booking/reports/run.md',
-			'agents/pricing/agent.md', 'agents/pricing/glossary.md', 'agents/pricing/expectations.md']) put(f);
-		put('agents/booking/expectations.md', 'SECRET-EXPECTATION');
-		fs.symlinkSync('expectations.md', path.join(project, 'agents/booking/link.md')); // a link to the test is not a file
+			'.agents/agents/booking/agent.md', '.agents/agents/booking/memories.md', '.agents/agents/booking/glossary.md', '.agents/agents/booking/owns.txt', '.agents/agents/booking/checks.md', '.agents/agents/booking/reports/run.md',
+			'.agents/agents/pricing/agent.md', '.agents/agents/pricing/glossary.md', '.agents/agents/pricing/expectations.md']) put(f);
+		put('.agents/agents/booking/expectations.md', 'SECRET-EXPECTATION');
+		fs.symlinkSync('expectations.md', path.join(project, '.agents/agents/booking/link.md')); // a link to the test is not a file
 		spawnSync('git', ['init', '-q'], { cwd: project });
 
 		const forAgent = path.join(tmp, 'for-agent');
-		copyProject(project, forAgent, 'agents/booking');
-		expect(all(forAgent)).toEqual(['GLOSSARY.md', 'agents/booking/agent.md', 'agents/booking/checks.md', 'agents/booking/glossary.md', 'agents/booking/memories.md', 'agents/booking/owns.txt', 'src/bookings.ts']);
+		copyProject(project, forAgent, '.agents/agents/booking');
+		expect(all(forAgent)).toEqual(['.agents/agents/booking/agent.md', '.agents/agents/booking/checks.md', '.agents/agents/booking/glossary.md', '.agents/agents/booking/memories.md', '.agents/agents/booking/owns.txt', 'GLOSSARY.md', 'src/bookings.ts']);
 		expect(spawnSync('grep', ['-rl', 'SECRET-EXPECTATION', forAgent], { encoding: 'utf8' }).stdout).toBe('');
 
 		// An expectations file under another name (start({ expectations })) is withheld by path.
 		const named = path.join(tmp, 'named');
-		copyProject(project, named, 'agents/booking', ['agents/booking/checks.md']);
-		expect(all(named)).not.toContain('agents/booking/checks.md');
+		copyProject(project, named, '.agents/agents/booking', ['.agents/agents/booking/checks.md']);
+		expect(all(named)).not.toContain('.agents/agents/booking/checks.md');
 
 		// A check tests no agent, so no agent folder is copied: what the lab did before 0.5.0.
 		const forCheck = path.join(tmp, 'for-check');

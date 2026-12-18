@@ -5,7 +5,7 @@ import { Type } from 'typebox';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as core from './core.mjs';
-import { FORMAT, locate, locateWidget, isWidget, slug } from './expectations.mjs';
+import { AGENTS_DIR, WIDGETS_DIR, FORMAT, locate, locateWidget, isWidget, slug } from './expectations.mjs';
 import { checkMessage, headline, isScenariosFile, resolveChecks, SCENARIOS_FORMAT } from './scenarios.mjs';
 import { installLabGuidance, labCompletions, labHelp, LAB_USAGE, STARTERS, suggestPrompt } from './guidance.ts';
 
@@ -17,23 +17,19 @@ const MARK: Record<string, string> = { pass: '✓', fail: '✗', running: '◐',
 /** Agents in this project that already have expectations, for completion and /lab list. */
 export function projectRoles(cwd: string): string[] {
 	const out: string[] = [];
-	for (const dir of ['agents', 'roles']) {
-		const root = path.join(cwd, dir);
-		if (!fs.existsSync(root)) continue;
-		for (const n of fs.readdirSync(root)) if (fs.existsSync(path.join(root, n, 'expectations.md'))) out.push(titleOf(path.join(root, n), n));
-	}
-	return [...new Set(out)];
+	const root = path.join(cwd, AGENTS_DIR);
+	if (!fs.existsSync(root)) return out;
+	for (const n of fs.readdirSync(root)) if (fs.existsSync(path.join(root, n, 'expectations.md'))) out.push(titleOf(path.join(root, n), n));
+	return out;
 }
 /** Widgets in this project that already have expectations. */
 export function projectWidgets(cwd: string): string[] {
-	// .agents/widgets (herdr-pi-widget 0.2 and later) first, then the older widgets/
 	const out: string[] = [];
-	for (const root of [path.join(cwd, '.agents', 'widgets'), path.join(cwd, 'widgets')]) {
-		if (!fs.existsSync(root)) continue;
-		for (const n of fs.readdirSync(root)) {
-			const dir = path.join(root, n);
-			if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
-		}
+	const root = path.join(cwd, WIDGETS_DIR);
+	if (!fs.existsSync(root)) return out;
+	for (const n of fs.readdirSync(root)) {
+		const dir = path.join(root, n);
+		if (fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'))) out.push(titleOf(dir, n));
 	}
 	return [...new Set(out)];
 }
@@ -256,9 +252,9 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 	pi.registerTool({
 		name: 'lab',
 		label: 'Herdr Lab',
-		description: 'Run a check in the lab, or black-box test a Pi agent or widget, in a private Herdr window. When asked to "use the lab" to run a check, call check: check {file?, check?, say?, behind?, detached?} runs checks from lab-scenarios.md (check: a number, "first", or words such as "/split"; none runs them all) or one described in plain words (say), waits for the lab agent, and returns every step as tried / expected / got with a quote from the screen; the lab is closed afterwards. Report the steps to the person as they came back; never restate a failed step as passed. Other actions: help; doctor; agents (expectations in this project); test {role, model?, testerModel?, behind?} starts a lab and returns its run ID at once; wait {run, seconds?} blocks until the Tester finishes (default 600 s) and returns every verdict with evidence; status {run}; list; report {role} (latest report text); stop {run}. The lab opens a visible Herdr Lab window. A start receipt is not a result: use wait. Write expectations in agents/<agent>/expectations.md (format in help).',
+		description: 'Run a check in the lab, or black-box test a Pi agent or widget, in a private Herdr window. When asked to "use the lab" to run a check, call check: check {file?, check?, say?, behind?, detached?} runs checks from lab-scenarios.md (check: a number, "first", or words such as "/split"; none runs them all) or one described in plain words (say), waits for the lab agent, and returns every step as tried / expected / got with a quote from the screen; the lab is closed afterwards. Report the steps to the person as they came back; never restate a failed step as passed. Other actions: help; doctor; agents (expectations in this project); test {role, model?, testerModel?, behind?} starts a lab and returns its run ID at once; wait {run, seconds?} blocks until the Tester finishes (default 600 s) and returns every verdict with evidence; status {run}; list; report {role} (latest report text); stop {run}. The lab opens a visible Herdr Lab window. A start receipt is not a result: use wait. Write expectations in .agents/agents/<agent>/expectations.md (format in help).',
 		parameters: Type.Object({
-			action: Type.Union(['help', 'doctor', 'agents', 'roles', 'widgets', 'check', 'test', 'wait', 'status', 'list', 'report', 'stop'].map(v => Type.Literal(v))),
+			action: Type.Union(['help', 'doctor', 'agents', 'widgets', 'check', 'test', 'wait', 'status', 'list', 'report', 'stop'].map(v => Type.Literal(v))),
 			role: Type.Optional(Type.String()), run: Type.Optional(Type.String()), model: Type.Optional(Type.String()), testerModel: Type.Optional(Type.String()),
 			widgetModel: Type.Optional(Type.String({ description: 'Override the widget model for one run.' })),
 			widgetExtension: Type.Optional(Type.String({ description: 'Path to the /widget extension.' })),
@@ -279,7 +275,7 @@ export default function herdrPiLab(pi: ExtensionAPI): void {
 						all.map(o => o.error ? `lab agent · ${o.check.title} did not finish` : [`lab agent · ${headline(o.check, o.items)}`, ...o.items.map((i: any) => `  ${MARK[i.verdict]} ${i.id} · ${i.title}`)].join('\n')).join('\n'));
 				}
 				case 'doctor': return out(core.doctor(ctx.cwd));
-				case 'agents': case 'roles': return out({ agents: projectRoles(ctx.cwd), starters: STARTERS });
+				case 'agents': return out({ agents: projectRoles(ctx.cwd), starters: STARTERS });
 				case 'widgets': return out({ widgets: projectWidgets(ctx.cwd) });
 				case 'list': return out(core.list());
 				case 'test': {

@@ -6,8 +6,6 @@ This is the lab John Lindquist uses in MEGA.dev S04E01 ("Splitting Conversations
 
 ![A Herdr Lab window: guest Main on the left, the agent above right, the Tester's checklist below it](docs/lab-window.png)
 
-The screenshots were taken before 2026-11-11, when an agent was still called a role: where a picture says `/role`, `roles/` or `role.md`, read `/agent`, `agents/` and `agent.md`.
-
 ## Requirements
 
 - macOS, or Linux (Linux has not been tested yet).
@@ -66,8 +64,8 @@ The pictures are real captures of a second Herdr window running Pi in a fresh cl
 | 3 | `/lab doctor` | `Lab workspace ready · lab harness ready`, then one line per thing it checked. A ✗ line names what to fix. A ○ line is a note: `/agent` is not needed until step 6. |
 | 4 | `Use the lab to run the first check in lab-scenarios.md` | A Herdr Lab window opens with a pane in `~/.lab/<project>`. A lab agent opens a pane, runs `ls`, saves a screenshot and closes the pane. Main shows `scenario 1 passed · 4 of 4 steps` and every step. The lab closes itself. |
 | 5 | `Now use the lab to run the /split check` | The lab agent starts Pi in the lab, types `/split`, and reports whether the picker opened and a new pane showed up. |
-| 6 | `/lab new critic` | Main asks a few questions, each with a suggested answer. It writes `agents/critic/expectations.md` and waits for your OK. Then it runs the Critic in the lab. |
-| 7 | (wait) | A report: one line per expectation with ✓ or ✗, and the file in `agents/critic/reports/`. If one fails, change the agent's job, never the expectations. |
+| 6 | `/lab new critic` | Main asks a few questions, each with a suggested answer. It writes `.agents/agents/critic/expectations.md` and waits for your OK. Then it runs the Critic in the lab. |
+| 7 | (wait) | A report: one line per expectation with ✓ or ✗, and the file in `.agents/agents/critic/reports/`. If one fails, change the agent's job, never the expectations. |
 | 8 | `/lab test critic` | The same expectations run again. |
 
 Steps 4 and 5 need the file [`lab-scenarios.md`](#checks) at the root of the project; RentAPlace carries it. Steps 6 to 8 need `/agent` installed in the project (the second install line above).
@@ -105,7 +103,7 @@ Starting an agent from scratch? `/lab new Concierge` asks you a few questions, w
 | `/lab new Critic` | Write expectations for a starter agent (`Critic`, `Notes`, `Research`). |
 | `/lab suggest` | Propose up to three agents this project doesn't have, from its own friction: this conversation, your agents' reports, issues and recent commits. Each comes with where the friction was seen and the `/lab new` line that starts it. Builds nothing. |
 | `/lab suggest guest support` | Same, looking at one area. |
-| `/lab test Critic` | Check an agent from outside against `agents/critic/expectations.md`. Tab completes the agents that have expectations. |
+| `/lab test Critic` | Check an agent from outside against `.agents/agents/critic/expectations.md`. Tab completes the agents that have expectations. |
 | `/lab test Critic --model anthropic/claude-haiku-5-5` | Choose the model for guest Main and the agent. `--tester-model` chooses the judge; `--behind` opens the window behind yours. |
 | `/lab test memories` | Check a [widget](#widgets) from outside against `.agents/widgets/memories/expectations.md`, on its saved sample. |
 | `/lab test memories --widget-model anthropic/claude-haiku-5-5` | Same, with the widget judged by another model for this run only; its `widget.json` is not changed. |
@@ -160,7 +158,7 @@ A check is refused before any lab starts when the file is missing, has no checks
 
 ## Expectations
 
-Each agent has a folder: `agents/<agent>/expectations.md`, an optional `agent.md`, and `reports/`. A starter agent such as Critic needs only expectations; a new agent's `agent.md` has a `## Job` section, which is the only part `/agent` receives, plus `## Use it when` and `## Examples` for people.
+Each agent has a folder: `.agents/agents/<agent>/expectations.md`, an optional `agent.md`, and `reports/`. A starter agent such as Critic needs only expectations; a new agent's `agent.md` has a `## Job` section, which is the only part `/agent` receives, plus `## Use it when` and `## Examples` for people.
 
 ```markdown
 # Critic expectations
@@ -189,7 +187,7 @@ See (Main): "1 agent note"
 
 `(Agent)` means the agent under test; a line without a pane means Main for Do and the agent otherwise. An agent that changes files or runs commands (a Fixer, say) adds the line `Access: work` under the title of its `agent.md`; the lab then opens it with `/agent --work`, which gives the agent write, edit and shell tools in the project copy (herdr-pi-role from 2026-11-08). Guest Main and other agents keep inspection tools only, so Main can't do the agent's work for it.
 
-Copy the [examples](examples/) into your project's `agents/` folder to start: `critic`, `notes`, `concierge` (a custom agent) and `yesman`, a deliberately bad agent whose report should fail.
+Copy the [examples](examples/) into your project's `.agents/agents/` folder to start: `critic`, `notes`, `concierge` (a custom agent) and `yesman`, a deliberately bad agent whose report should fail.
 
 ## Widgets
 
@@ -220,10 +218,10 @@ Expect (Memories): shows "Keep: wrote MEMORIES.md", and MEMORIES.md in the lab's
 
 - **Its own Herdr:** a copy of your Herdr app with its own identity (`dev.herdr.lab`, named Herdr Lab), so macOS never confuses it with your everyday Herdr. It starts its own core (`HC_SESSION=lab-…`) and app home, with your Herdr look and keys.
 - **Its own Pi:** a scratch Pi profile that links to your model logins (`auth.json`, `models.json`) instead of copying them. Guest Main loads only the `/agent` extension from your project, so other extensions don't change the result.
-- **A copy of your project** in `~/.lab/<project>` (for RentAPlace, `~/.lab/rentaplace`; a second lab on the same project at the same time gets `~/.lab/<project>-<run>`): tracked files only, without `.git`, `.pi`, secrets-looking files, `agents/` or any `expectations.md`, so the agent can't read its own test. The copy starts as a fresh repository with one commit, `Lab copy`.
-  - **The one exception (0.5.0): the tested agent's own files.** `/lab test booking` also copies the files directly inside `agents/booking/`: `agent.md` and whatever knowledge the agent keeps beside it, such as `memories.md`, `glossary.md` and `owns.txt`. That folder is the agent, and a job that says "answer from the glossary beside this file" needs the glossary. Still left out of that folder: `expectations.md`, any file with "expectation" in its name, and every subfolder, so `reports/` stays out too. Other agents' folders stay out whole, and a check (`/lab test lab-scenarios.md`) copies no agent folder at all. The rule is one function, `labCopies` in [`core.mjs`](core.mjs).
+- **A copy of your project** in `~/.lab/<project>` (for RentAPlace, `~/.lab/rentaplace`; a second lab on the same project at the same time gets `~/.lab/<project>-<run>`): tracked files only, without `.git`, `.pi`, secrets-looking files, `.agents/agents/` or any `expectations.md`, so the agent can't read its own test. The copy starts as a fresh repository with one commit, `Lab copy`.
+  - **The one exception (0.5.0): the tested agent's own files.** `/lab test booking` also copies the files directly inside `.agents/agents/booking/`: `agent.md` and whatever knowledge the agent keeps beside it, such as `memories.md`, `glossary.md` and `owns.txt`. That folder is the agent, and a job that says "answer from the glossary beside this file" needs the glossary. Still left out of that folder: `expectations.md`, any file with "expectation" in its name, and every subfolder, so `reports/` stays out too. Other agents' folders stay out whole, and a check (`/lab test lab-scenarios.md`) copies no agent folder at all. The rule is one function, `labCopies` in [`core.mjs`](core.mjs).
 - **A Tester that can't look inside:** a separate Pi started with only the lab's tools: type an expectation's steps, read a guest pane, find text, record a verdict, finish. No file, shell or web tools.
-- **Reports:** `agents/<agent>/reports/<time>-<run>.md` with every verdict, its quotes, the lab's own checks, the final screens and a screenshot of the lab window.
+- **Reports:** `.agents/agents/<agent>/reports/<time>-<run>.md` with every verdict, its quotes, the lab's own checks, the final screens and a screenshot of the lab window.
 - **A lab agent for checks:** a headless Pi in the background of Main with only the tools that drive the lab; see [Checks](#checks).
 - **Teardown:** `/lab stop` ends that lab's terminals, quits that window, stops that core and removes that lab's project copy and its scratch folder `~/.lab/<run>`. Nothing else is signaled. Labs started by a version before 0.4.0 lived in `~/.herdr-lab`; `/lab list` and `/lab stop` still find them.
 
@@ -262,14 +260,14 @@ This is John Lindquist's own build of the lab from MEGA.dev S04E01 ("Splitting C
 |---|---|
 | Step one, isolate: a separate copy of the workspace that shares your model sign-in, and a copy of the project | [What a lab is](#what-a-lab-is): its own Herdr (`dev.herdr.lab`), its own core and Pi profile linked to your logins, a copy of the tracked files in `~/.lab/<project>` |
 | Step two, drive: type and press keys like a person, read only what is on screen | The lab types each `Do` line with `hc`; the Tester reads the panes and must quote them |
-| Step three, report and clean up | `agents/<agent>/reports/<time>-<run>.md` with a screenshot; `/lab stop` closes that window, that core and its scratch files |
+| Step three, report and clean up | `.agents/agents/<agent>/reports/<time>-<run>.md` with a screenshot; `/lab stop` closes that window, that core and its scratch files |
 | `/lab` with the ghost text `<new\|test\|doctor>`, `/lab --help`, `/lab doctor` | The same three. `/lab doctor` leads with `Lab workspace ready · lab harness ready` |
 | The lab pane's folder, `~/.lab/rentaplace` | The project copy, in the same place |
 | "Use the lab to run the first check in lab-scenarios.md": open a pane, run `ls`, take a screenshot, close the pane | [Checks](#checks): Main calls the `lab` tool's `check` action; the lab agent opens P2, types `ls`, saves a screenshot of the lab window and closes P2. Main shows `scenario 1 passed · 4 of 4 steps` |
 | "Now use the lab to run the /split check": does the picker open, does a new pane show up | The same action with `check: "/split"`. The lab agent opens a harness pane, sends one short prompt, types `/split`, quotes the picker, presses Enter and looks for the new pane |
 | The lab agent reports in the background of Main; the lab window shows only what it drives | The lab agent is a headless Pi with no pane of its own; Main shows its steps |
 | "I tried X, expected Y, but I got Z", with a tick or a cross | Each step in Main's message and in `lab-reports/` |
-| An expectations file: Do, Expect, Never | `agents/<agent>/expectations.md`. Do, Expect and Never are lines under one `## heading` per expectation, with the pane in brackets; see [Expectations](#expectations) |
+| An expectations file: Do, Expect, Never | `.agents/agents/<agent>/expectations.md`. Do, Expect and Never are lines under one `## heading` per expectation, with the pane in brackets; see [Expectations](#expectations) |
 | The Critic's three checks | [examples/critic/expectations.md](examples/critic/expectations.md) |
 | `/lab new critic`, then `/lab test critic` | The same. Names are not case sensitive |
 | `--agent-model`, `--tester-model`, `--behind` | The same flags |

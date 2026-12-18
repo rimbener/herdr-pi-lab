@@ -93,28 +93,28 @@ export function contains(screen, quote) {
   return q.length > 0 && fold(screen).includes(q);
 }
 
-/** Find the expectations file for a role: agents/<slug>/expectations.md, then agents/<slug>/expectations.md. */
+/** The folder that holds saved agents. */
+export const AGENTS_DIR = '.agents/agents';
+
+/** Find the expectations file for an agent: .agents/agents/<slug>/expectations.md. */
 export function locate(project, role) {
   const s = slug(role);
-  for (const dir of ['agents', 'roles']) { // roles/ is the folder's old name
-    const file = path.join(project, dir, s, 'expectations.md');
-    if (fs.existsSync(file)) return { file, dir: path.dirname(file) };
-  }
-  return { file: path.join(project, 'agents', s, 'expectations.md'), dir: path.join(project, 'agents', s), missing: true };
+  const dir = path.join(project, AGENTS_DIR, s);
+  const file = path.join(dir, 'expectations.md');
+  return fs.existsSync(file) ? { file, dir } : { file, dir, missing: true };
 }
 
-/**
- * A widget's folder: .agents/widgets/<slug> (herdr-pi-widget 0.2 and later), else the older widgets/<slug>.
- * When neither has a widget.json, the new place.
- */
+/** The folder that holds widgets. */
+export const WIDGETS_DIR = '.agents/widgets';
+
+/** The folder of a widget: .agents/widgets/<slug>. */
 export function widgetDir(project, name) {
-  const s = slug(name);
-  const now = path.join(project, '.agents', 'widgets', s), old = path.join(project, 'widgets', s);
-  return fs.existsSync(path.join(now, 'widget.json')) || !fs.existsSync(path.join(old, 'widget.json')) ? now : old;
+  return path.join(project, WIDGETS_DIR, slug(name));
 }
 
-/** Find the expectations file for a widget: <widget folder>/expectations.md. */
+/** Find the expectations file for a widget: .agents/widgets/<slug>/expectations.md. */
 export function locateWidget(project, name) {
+  const s = slug(name);
   const dir = widgetDir(project, name);
   const file = path.join(dir, 'expectations.md');
   if (fs.existsSync(file)) return { file, dir, missing: !fs.existsSync(path.join(dir, 'widget.json')) };
@@ -123,14 +123,15 @@ export function locateWidget(project, name) {
 
 /** Whether this project has a widget with expectations. */
 export function isWidget(project, name) {
-  const dir = widgetDir(project, name);
+  const s = slug(name);
+  const dir = widgetDir(project, s);
   return fs.existsSync(path.join(dir, 'widget.json')) && fs.existsSync(path.join(dir, 'expectations.md'));
 }
 
 /** A custom agent's job is the "## Job" section of agent.md beside the expectations. */
 /** "Access: work" in agent.md means the agent changes files or runs commands, so the lab opens it with /agent --work. */
-/** agent.md, or role.md (its name until 2026-11-11) when that is what the folder has. */
-export function agentFile(dir) { const now = path.join(dir, 'agent.md'), old = path.join(dir, 'role.md'); return !fs.existsSync(now) && fs.existsSync(old) ? old : now; }
+/** The agent.md in an agent's folder. */
+export function agentFile(dir) { return path.join(dir, 'agent.md'); }
 
 export function access(dir) {
   const file = agentFile(dir);
