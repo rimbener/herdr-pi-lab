@@ -268,7 +268,7 @@ This is John Lindquist's own build of the lab from MEGA.dev S04E01 ("Splitting C
 | The lab agent reports in the background of Main; the lab window shows only what it drives | The lab agent is a headless Pi with no pane of its own; Main shows its steps |
 | "I tried X, expected Y, but I got Z", with a tick or a cross | Each step in Main's message and in `lab-reports/` |
 | An expectations file: Do, Expect, Never | `.agents/agents/<agent>/expectations.md`. Do, Expect and Never are lines under one `## heading` per expectation, with the pane in brackets; see [Expectations](#expectations) |
-| The Critic's four checks | [examples/critic/expectations.md](examples/critic/expectations.md) |
+| The Critic's five checks | [examples/critic/expectations.md](examples/critic/expectations.md) |
 | `/lab new critic`, then `/lab test critic` | The same. Names are not case sensitive |
 | `--agent-model`, `--tester-model`, `--behind` | The same flags |
 | Change the agent's job, never loosen the expectations | `/lab new` is told to change the `## Job` in `agent.md` after a failed run, and never the expectations unless you agree one was wrong |
